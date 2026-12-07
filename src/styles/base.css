@@ -111,3 +111,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
 svg.chart { width: 100%; display: block; }
 .block input { background: var(--card); }
+.card.insight { border-left: 3px solid var(--line); }
+.card.insight.recompo, .card.insight.loss { border-left-color: var(--good); }
+.card.insight.waist_up { border-left-color: var(--accent); }
