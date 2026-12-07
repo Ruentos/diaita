@@ -54,3 +54,8 @@ export const FRACTIONS = [
   { label: '⅓', value: 1 / 3 },
   { label: '¼', value: 0.25 },
 ];
+
+/** Premier moment de la journée qui a un plan et pas encore de saisie réelle. */
+export function nextMealToValidate(moments, plans, logs) {
+  return moments.find(m => plans.some(p => p.moment === m && p.items?.length) && !logs.some(l => l.moment === m)) ?? null;
+}

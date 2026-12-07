@@ -79,3 +79,17 @@ describe('listes de référence', () => {
     expect(FOODS.every(f => f.mode === 'portion' && f.kcalPerPortion > 0)).toBe(true);
   });
 });
+
+import { nextMealToValidate } from '../src/domain/meals.js';
+describe('prochain repas à valider', () => {
+  const moments = ['petit-déj', 'déjeuner', 'collation', 'dîner'];
+  it('premier moment prévu et pas encore noté', () => {
+    const plans = [{ moment: 'déjeuner', items: [{ kcal: 600 }] }, { moment: 'dîner', items: [{ kcal: 700 }] }];
+    expect(nextMealToValidate(moments, plans, [])).toBe('déjeuner');
+    expect(nextMealToValidate(moments, plans, [{ moment: 'déjeuner', status: 'conforme' }])).toBe('dîner');
+  });
+  it('rien de prévu ou tout noté : null', () => {
+    expect(nextMealToValidate(moments, [], [])).toBeNull();
+    expect(nextMealToValidate(moments, [{ moment: 'dîner', items: [{ kcal: 1 }] }], [{ moment: 'dîner' }])).toBeNull();
+  });
+});
