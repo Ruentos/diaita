@@ -24,3 +24,9 @@ export function recalibrate(days, weighIns) {
   }
   return out;
 }
+
+/** Nouveau facteur de maintien après recalibrage, borné à [0,8 ; 1,2]. */
+export function nextMaintenanceFactor(current, baseFactor) {
+  const f = (current > 0 ? current : 1) * baseFactor;
+  return Math.min(1.2, Math.max(0.8, Math.round(f * 1000) / 1000));
+}

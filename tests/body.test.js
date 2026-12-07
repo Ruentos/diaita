@@ -71,3 +71,16 @@ describe('recalibrage', () => {
     expect(recalibrate(days, weights.slice(0, 2))).toBeNull();
   });
 });
+
+import { nextMaintenanceFactor } from '../src/domain/recalibrate.js';
+describe('nouveau facteur de maintien', () => {
+  it('multiplie le facteur actuel par le facteur mesuré', () => {
+    expect(nextMaintenanceFactor(1, 0.95)).toBeCloseTo(0.95, 5);
+    expect(nextMaintenanceFactor(0.95, 1.02)).toBeCloseTo(0.969, 3);
+  });
+  it('borné entre 0,8 et 1,2 : une mesure aberrante ne casse pas tout', () => {
+    expect(nextMaintenanceFactor(1, 0.5)).toBe(0.8);
+    expect(nextMaintenanceFactor(1.1, 1.3)).toBe(1.2);
+  });
+  it('facteur actuel absent : 1', () => { expect(nextMaintenanceFactor(undefined, 0.9)).toBeCloseTo(0.9, 5); });
+});

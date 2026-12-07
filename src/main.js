@@ -9,6 +9,7 @@ import * as session from './screens/session.js';
 import * as meals from './screens/meals.js';
 import * as body from './screens/body.js';
 import * as home from './screens/home.js';
+import * as stats from './screens/stats.js';
 
 // Chaque écran exporte render(container, params).
 const screens = {
@@ -22,6 +23,7 @@ const screens = {
   repas: meals,
   corps: body,
   accueil: home,
+  stats,
 };
 
 const app = document.getElementById('app');

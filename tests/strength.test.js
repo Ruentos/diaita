@@ -64,3 +64,21 @@ describe('rotation', () => {
     expect(nextSession(program, [{ ...log('A', 'done', '2026-12-09'), programId: 'x' }]).id).toBe('A');
   });
 });
+
+import { progression } from '../src/domain/strength.js';
+describe('progression par exercice', () => {
+  const w = (id, date, sets, status = 'done') => ({ id, date, status, items: [{ exerciseId: 'x', done: sets }] });
+  it('un point par séance terminée : meilleur 1RM estimé et charge max, dans l\'ordre', () => {
+    const ws = [
+      w('b', '2026-12-03', [{ kg: 62.5, reps: 8, ok: true }, { kg: 65, reps: 5, ok: true }]),
+      w('a', '2026-12-01', [{ kg: 60, reps: 8, ok: true }, { kg: 70, reps: 1, ok: false }]),
+      w('c', '2026-12-05', [{ kg: 80, reps: 5, ok: true }], 'skipped'),
+    ];
+    const p = progression('x', ws);
+    expect(p.map(x => x.date)).toEqual(['2026-12-01', '2026-12-03']);
+    expect(p[0].maxKg).toBe(60);
+    expect(p[0].oneRM).toBeCloseTo(76, 5);
+    expect(p[1].maxKg).toBe(65);
+    expect(p[1].oneRM).toBeCloseTo(62.5 * (1 + 8 / 30), 5);
+  });
+});

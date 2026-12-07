@@ -67,3 +67,13 @@ export function setsSummary(sets = []) {
   const reps = sets.map(s => s.reps).join('/');
   return hi ? `${reps} × ${lo === hi ? kgTxt(lo) : `${kgTxt(kgs[0])}→${kgTxt(kgs.at(-1))}`} kg` : reps;
 }
+
+/** Courbe d'un exercice : un point par séance terminée, [{date, oneRM, maxKg}] du plus ancien au plus récent. */
+export function progression(exerciseId, workouts) {
+  return withExercise(exerciseId, workouts).map(w => {
+    const sets = doneSets(w, exerciseId);
+    if (!sets.length) return null;
+    const b = bestSet(sets);
+    return { date: w.date, oneRM: epley(b.kg, b.reps), maxKg: Math.max(...sets.map(s => s.kg)) };
+  }).filter(Boolean);
+}
