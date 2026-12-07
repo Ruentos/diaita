@@ -1,0 +1,70 @@
+import { flatten, estimatedSteps, strideM } from './cardio.js';
+
+const ok = v => v != null && v !== '' && Number.isFinite(+v);
+
+/** Métabolisme de base, Mifflin-St Jeor. null si une donnée manque. */
+export function bmr({ sex, kg, heightCm, age }) {
+  if (!ok(kg) || !ok(heightCm) || !ok(age) || !sex) return null;
+  return 10 * kg + 6.25 * heightCm - 5 * age + (sex === 'f' ? -161 : 5);
+}
+
+/** BMR × 1,2 (vie quotidienne, ~4 000 pas inclus) × facteur de recalibrage. */
+export function baseMaintenance(p) {
+  const b = bmr(p);
+  return b == null ? null : b * 1.2 * (ok(p.maintenanceFactor) ? +p.maintenanceFactor : 1);
+}
+
+/** Coût net (au-dessus du repos) d'un segment, équations ACSM. */
+export function segmentKcal(seg, kg) {
+  if (!ok(kg)) return 0;
+  const S = (+seg.kmh || 0) * 1000 / 60;
+  const G = (+seg.grade || 0) / 100;
+  const vo2net = (+seg.kmh || 0) < 7 ? 0.1 * S + 1.8 * S * G : 0.2 * S + 0.9 * S * G;
+  return vo2net * kg / 1000 * 5 * (+seg.min || 0);
+}
+
+export function cardioKcal(log, kg) {
+  return flatten(log?.segments).reduce((t, s) => t + segmentKcal(s, kg), 0);
+}
+
+export function stepsKcal({ steps, treadmillSteps = 0, kg, heightCm, baseline = 4000, factor = 0.415 }) {
+  if (!ok(steps) || !ok(kg) || !ok(heightCm)) return 0;
+  const counted = Math.max(0, steps - treadmillSteps - baseline);
+  return 0.5 * kg * counted * strideM(heightCm, factor) / 1000;
+}
+
+export function strengthKcal({ minutes, kg, met = 5 }) {
+  if (!ok(kg) || !ok(minutes)) return 0;
+  return (met - 1) * kg * minutes / 60;
+}
+
+export function workoutMinutes(w) {
+  if (!w?.endedAt || w.startedAt == null) return 0;
+  return Math.max(0, (w.endedAt - w.startedAt) / 60000);
+}
+
+/**
+ * Bilan calorique d'une journée. Les valeurs inconnues valent null, jamais NaN.
+ * cardioLogs : tous les cardios du jour (libres et dans une séance).
+ */
+export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], workouts = [], consumed = 0 }) {
+  const adv = profile.advanced || {};
+  const age = ok(profile.birthYear) && date ? +date.slice(0, 4) - profile.birthYear : null;
+  const base = baseMaintenance({ sex: profile.sex, kg, heightCm: profile.heightCm, age, maintenanceFactor: adv.maintenanceFactor });
+  const factor = adv.strideFactor ?? 0.415;
+  const treadmillSteps = cardioLogs.filter(l => l.indoor)
+    .reduce((t, l) => t + estimatedSteps(l, profile.heightCm, factor), 0);
+  const sK = stepsKcal({ steps, treadmillSteps, kg, heightCm: profile.heightCm, baseline: adv.stepsBaseline ?? 4000, factor });
+  const cK = cardioLogs.reduce((t, l) => t + cardioKcal(l, kg), 0);
+  const wK = workouts.filter(w => w.status === 'done')
+    .reduce((t, w) => t + strengthKcal({ minutes: workoutMinutes(w), kg, met: adv.metStrength ?? 5 }), 0);
+  const complete = base != null;
+  const spent = complete ? base + sK + cK + wK : null;
+  const target = complete && ok(profile.deficit) ? base - profile.deficit : complete ? base : null;
+  return {
+    base, stepsKcal: sK, cardioKcal: cK, strengthKcal: wK, treadmillSteps,
+    spent, target, consumed: +consumed || 0,
+    balance: spent == null ? null : (+consumed || 0) - spent,
+    complete,
+  };
+}

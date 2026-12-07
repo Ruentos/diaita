@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest';
+import { bmr, baseMaintenance, segmentKcal, cardioKcal, stepsKcal, strengthKcal, workoutMinutes, dailySummary } from '../src/domain/calories.js';
+
+const homme = { sex: 'h', kg: 80, heightCm: 180, age: 35 };
+
+describe('maintien', () => {
+  it('Mifflin-St Jeor', () => {
+    expect(bmr(homme)).toBeCloseTo(1755, 1);
+    expect(bmr({ ...homme, sex: 'f' })).toBeCloseTo(1589, 1);
+  });
+  it('maintien de base = BMR × 1,2 × facteur', () => {
+    expect(baseMaintenance(homme)).toBeCloseTo(2106, 1);
+    expect(baseMaintenance({ ...homme, maintenanceFactor: 0.91 })).toBeCloseTo(1916.5, 1);
+  });
+});
+
+describe('cardio (ACSM, coût net)', () => {
+  it('marche inclinée 40 min à 5 km/h et 12 %', () => {
+    expect(segmentKcal({ min: 40, kmh: 5, grade: 12 }, 80)).toBeCloseTo(421.3, 1);
+  });
+  it('course 30 min à 8 km/h', () => {
+    expect(segmentKcal({ min: 30, kmh: 8, grade: 0 }, 80)).toBeCloseTo(320, 1);
+  });
+  it('cardioKcal additionne les segments dépliés', () => {
+    const log = { segments: [{ repeat: 2, of: [{ min: 30, kmh: 8, grade: 0 }] }] };
+    expect(cardioKcal(log, 80)).toBeCloseTo(640, 1);
+  });
+});
+
+describe('pas', () => {
+  it('ne compte que les pas au-delà de 4 000, nets du tapis', () => {
+    expect(stepsKcal({ steps: 12000, treadmillSteps: 6693, kg: 80, heightCm: 180 })).toBeCloseTo(39.05, 1);
+  });
+  it('sous le seuil : zéro', () => {
+    expect(stepsKcal({ steps: 3000, treadmillSteps: 0, kg: 80, heightCm: 180 })).toBe(0);
+  });
+});
+
+describe('muscu', () => {
+  it('(MET − 1) × kg × heures', () => {
+    expect(strengthKcal({ minutes: 60, kg: 80 })).toBeCloseTo(320, 1);
+  });
+  it('durée d\'une séance depuis startedAt / endedAt', () => {
+    expect(workoutMinutes({ startedAt: 0, endedAt: 3_600_000 })).toBe(60);
+    expect(workoutMinutes({ startedAt: 0 })).toBe(0);
+  });
+});
+
+describe('dailySummary', () => {
+  const profile = { sex: 'h', birthYear: 1991, heightCm: 180, deficit: 500, advanced: {} };
+  it('assemble le jour', () => {
+    const s = dailySummary({
+      profile, kg: 80, date: '2026-12-07', steps: 3000,
+      cardioLogs: [{ indoor: true, segments: [{ min: 30, kmh: 8, grade: 0 }] }],
+      workouts: [{ status: 'done', startedAt: 0, endedAt: 3_600_000 }],
+      consumed: 1800,
+    });
+    expect(s.complete).toBe(true);
+    expect(s.base).toBeCloseTo(2106, 0);
+    expect(s.cardioKcal).toBeCloseTo(320, 1);
+    expect(s.strengthKcal).toBeCloseTo(320, 1);
+    expect(s.stepsKcal).toBe(0);
+    expect(s.spent).toBeCloseTo(2746, 0);
+    expect(s.target).toBeCloseTo(1606, 0);
+    expect(s.balance).toBeCloseTo(1800 - 2746, 0);
+  });
+  it('profil incomplet et sans pesée : pas de NaN', () => {
+    const s = dailySummary({ profile: {}, kg: null, date: '2026-12-07', steps: null, cardioLogs: [], workouts: [], consumed: 0 });
+    expect(s.complete).toBe(false);
+    for (const v of Object.values(s)) expect(Number.isNaN(v)).toBe(false);
+    expect(s.base).toBeNull();
+    expect(s.consumed).toBe(0);
+  });
+});
