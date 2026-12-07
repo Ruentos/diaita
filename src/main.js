@@ -8,6 +8,7 @@ import * as programs from './screens/programs.js';
 import * as session from './screens/session.js';
 import * as meals from './screens/meals.js';
 import * as body from './screens/body.js';
+import * as home from './screens/home.js';
 
 // Chaque écran exporte render(container, params).
 const screens = {
@@ -20,6 +21,7 @@ const screens = {
   'seance-vue': { render: session.renderView },
   repas: meals,
   corps: body,
+  accueil: home,
 };
 
 const app = document.getElementById('app');

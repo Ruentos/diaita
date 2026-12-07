@@ -114,3 +114,7 @@ svg.chart { width: 100%; display: block; }
 .card.insight { border-left: 3px solid var(--line); }
 .card.insight.recompo, .card.insight.loss { border-left-color: var(--good); }
 .card.insight.waist_up { border-left-color: var(--accent); }
+.hero-title { font-weight: 800; font-size: 22px; margin: 2px 0 4px; }
+.btn.ghost-white { background: rgba(255,255,255,.16); color: #fff; }
+.reminder { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: var(--tap); margin-bottom: 8px;
+  padding: 10px 14px; border: 1px dashed var(--line); border-radius: 14px; background: transparent; color: var(--text); font: inherit; text-align: left; }
