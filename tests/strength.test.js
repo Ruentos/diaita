@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { epley, recordsFor, newRecords, suggestIncrease, prefill } from '../src/domain/strength.js';
+import { epley, recordsFor, newRecords, suggestIncrease, prefill, makeSets, setsSummary } from '../src/domain/strength.js';
 import { nextSession } from '../src/domain/rotation.js';
 
 const w = (id, date, done, planned = [{ reps: 8, kg: 80 }, { reps: 8, kg: 80 }]) => ({
@@ -36,6 +36,17 @@ describe('muscu', () => {
     expect(prefill(item, [])).toEqual(item.sets);
     const last = w('a', '2026-12-01', [{ reps: 8, kg: 82.5, ok: true }, { reps: 7, kg: 82.5, ok: true }]);
     expect(prefill(item, [last])).toEqual([{ reps: 8, kg: 82.5 }, { reps: 7, kg: 82.5 }, { reps: 8, kg: 80 }]);
+  });
+});
+
+describe('résumé des séries', () => {
+  it('séries identiques', () => {
+    expect(makeSets(4, 8, 80)).toEqual([{ reps: 8, kg: 80 }, { reps: 8, kg: 80 }, { reps: 8, kg: 80 }, { reps: 8, kg: 80 }]);
+    expect(setsSummary(makeSets(4, 8, 80)).replace(/\s/g, ' ')).toBe('4 × 8 × 80 kg');
+    expect(setsSummary(makeSets(3, 12, 0))).toBe('3 × 12');
+  });
+  it('séries différentes', () => {
+    expect(setsSummary([{ reps: 10, kg: 60 }, { reps: 8, kg: 70 }, { reps: 6, kg: 80 }]).replace(/\s/g, ' ')).toBe('10/8/6 × 60→80 kg');
   });
 });
 

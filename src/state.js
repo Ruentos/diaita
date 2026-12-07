@@ -31,3 +31,23 @@ export async function latestWeight(dateKey) {
   const all = await repo.byDateRange('weighIns', '0000-01-01', dateKey);
   return all.at(-1) ?? null;
 }
+
+import { EXERCISES } from './data/exercises.js';
+
+export async function getPrograms() {
+  return (await repo.all('programs')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+export async function getActiveProgram() {
+  const rot = await getMeta('rotation');
+  const programs = await getPrograms();
+  return programs.find(p => p.id === rot?.programId) || programs[0] || null;
+}
+
+export const setActiveProgram = id => setMeta('rotation', { programId: id });
+
+/** Exercices proposés + exercices créés par l'utilisateur, triés par nom. */
+export async function allExercises() {
+  const custom = await repo.all('exercises');
+  return [...EXERCISES, ...custom].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+}

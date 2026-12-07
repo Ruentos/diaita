@@ -110,3 +110,4 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .celebrate { animation: pop .4s ease-out; }
 .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
 svg.chart { width: 100%; display: block; }
+.block input { background: var(--card); }

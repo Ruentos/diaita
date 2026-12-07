@@ -52,3 +52,18 @@ export function prefill(item, history) {
   const prev = last ? last.items.filter(i => i.exerciseId === item.exerciseId).flatMap(i => i.done || []).filter(s => s.ok) : [];
   return item.sets.map((s, k) => (prev[k] ? { reps: prev[k].reps, kg: prev[k].kg } : { reps: s.reps, kg: s.kg }));
 }
+
+export const makeSets = (n, reps, kg) => Array.from({ length: Math.max(1, n | 0) }, () => ({ reps, kg }));
+
+const kgTxt = kg => String(Math.round(kg * 100) / 100).replace('.', ',');
+
+/** "4 × 8 × 80 kg", "3 × 12" (sans charge) ou "10/8/6 × 60→80 kg". */
+export function setsSummary(sets = []) {
+  if (!sets.length) return '—';
+  const same = sets.every(s => s.reps === sets[0].reps && s.kg === sets[0].kg);
+  if (same) return `${sets.length} × ${sets[0].reps}${sets[0].kg ? ` × ${kgTxt(sets[0].kg)} kg` : ''}`;
+  const kgs = sets.map(s => s.kg || 0);
+  const lo = Math.min(...kgs), hi = Math.max(...kgs);
+  const reps = sets.map(s => s.reps).join('/');
+  return hi ? `${reps} × ${lo === hi ? kgTxt(lo) : `${kgTxt(kgs[0])}→${kgTxt(kgs.at(-1))}`} kg` : reps;
+}

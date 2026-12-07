@@ -4,16 +4,20 @@ import { routes, current, onRoute, navigate } from './router.js';
 import { getProfile } from './state.js';
 import * as onboarding from './screens/onboarding.js';
 import * as settings from './screens/settings.js';
+import * as programs from './screens/programs.js';
 
 // Chaque écran exporte render(container, params).
 const screens = {
   bienvenue: onboarding,
   reglages: settings,
+  seances: programs,
+  programme: { render: programs.renderProgram },
+  modele: { render: programs.renderTemplate },
 };
 
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
-const TAB_OF = { seance: 'seances', programme: 'seances' };
+const TAB_OF = { seance: 'seances', 'seance-vue': 'seances', programme: 'seances', modele: 'seances', reglages: 'accueil' };
 
 function renderTabs(path) {
   tabs.innerHTML = '';
