@@ -1,4 +1,5 @@
-// Cache hors connexion de Diaita. Incrémenter VERSION à chaque mise en ligne.
+// Cache hors connexion de Diaita. Le build ajoute une empreinte à VERSION (vite.config.js) :
+// chaque mise en ligne installe un cache neuf. Incrémenter VERSION seulement si ce fichier change de logique.
 const VERSION = "diaita-v1";
 
 self.addEventListener("install", e => {
@@ -20,7 +21,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(VERSION).then(async cache => {
-    const hit = await cache.match(e.request, { ignoreSearch: true });
+    const hit = await cache.match(e.request, { ignoreSearch: true, ignoreVary: true });
     const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => hit);
     return hit || net;
   }));

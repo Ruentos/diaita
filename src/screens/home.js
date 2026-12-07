@@ -8,7 +8,7 @@ import { weighInDue, measuresDue } from '../domain/body.js';
 import { adherence } from '../domain/periods.js';
 import { nextMealToValidate } from '../domain/meals.js';
 import { durationMin } from '../domain/cardio.js';
-import { todayKey, weekRange, longDate, daysBetween } from '../domain/dates.js';
+import { todayKey, weekRange, longDate, shortDate, daysBetween } from '../domain/dates.js';
 import { fmt, fmtNum, fmtSigned } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { estimateMinutes } from './programs.js';
@@ -70,8 +70,8 @@ export async function render(app) {
       h('span', { class: 'muted small' }, s.target != null ? `/ ${fmt(s.target)} kcal` : 'kcal')),
     s.target != null ? progressBar(s.consumed, s.target) : null,
     s.complete
-      ? h('div', { class: 'small muted', style: { marginTop: '6px' } }, `Dépensé ≈ ${fmt(s.spent)} · bilan `,
-        h('b', { class: s.balance <= 0 ? 'good' : 'acc' }, fmtSigned(s.balance)))
+      ? h('div', { class: 'small muted', style: { marginTop: '6px' } }, `Dépensé ≈ ${fmt(s.spent)}`,
+        s.consumed > 0 ? [' · bilan ', h('b', { class: s.balance <= 0 ? 'good' : 'acc' }, fmtSigned(s.balance))] : ' · note tes repas pour le bilan')
       : h('div', { class: 'small muted', style: { marginTop: '6px' } }, 'Ajoute une pesée pour estimer ta dépense.'),
     nextMeal ? h('div', { class: 'small acc', style: { marginTop: '8px' } }, `Prochain repas à valider : ${nextMeal} ›`) : null));
 
@@ -83,7 +83,7 @@ export async function render(app) {
   app.append(h('div', { class: 'grid2', style: { marginBottom: '12px' } },
     card({ label: 'Poids', onclick: () => navigate('corps') },
       h('div', { class: 'big' }, lastW ? fmtNum(lastW.kg, 1) : '—'),
-      h('div', { class: 'small muted' }, lastW && prevW ? `${fmtSigned(lastW.kg - prevW.kg, 1)} kg` : lastW ? `le ${longDate(lastW.date)}` : 'pas de pesée')),
+      h('div', { class: 'small muted' }, lastW && prevW ? `${fmtSigned(lastW.kg - prevW.kg, 1)} kg` : lastW ? `le ${shortDate(lastW.date)}` : 'pas de pesée')),
     card({ label: 'Pas', onclick: async () => { if (await openStepsSheet({ date: today })) reload(); } },
       h('div', { class: 'big' }, day.steps != null ? fmt(day.steps) : '—'),
       h('div', { class: 'small muted' }, `/ ${fmt(goal)}`),

@@ -1,4 +1,4 @@
-import { h } from '../ui/dom.js';
+import { h, fill } from '../ui/dom.js';
 import { field, numField, segmented, chips } from '../ui/components.js';
 import { saveProfile } from '../state.js';
 import { repo } from '../db/repo.js';
@@ -45,9 +45,8 @@ export async function render(app) {
 
   const errorBox = h('p', { class: 'warn small' });
   const draw = () => {
-    app.innerHTML = '';
     errorBox.textContent = '';
-    app.append(...screens[step](), errorBox,
+    fill(app, ...screens[step](), errorBox,
       h('button', { class: 'btn primary block', onclick: next }, step < screens.length - 1 ? 'Continuer' : 'C\'est parti'),
       step ? h('button', { class: 'btn ghost block', onclick: () => { step--; draw(); } }, 'Retour') : null,
       h('p', { class: 'small muted', style: { textAlign: 'center' } }, `${step + 1} / ${screens.length}`));
