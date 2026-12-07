@@ -16,9 +16,9 @@ export function bigNumber(value, unit = '', approx = false) {
 }
 
 /** Champ numérique (clavier décimal), accepte la virgule. onChange(number|null). */
-export function numField({ value, decimals = 1, placeholder = '', onChange, id }) {
-  const input = h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder,
-    value: value == null ? '' : fmtNum(value, decimals).replace(/[  ]/g, ' ') });
+export function numField({ value, decimals = 1, placeholder = '', onChange, id, plain = false }) {
+  const shown = value == null ? '' : plain ? String(value) : fmtNum(value, decimals).replace(/[  ]/g, ' ');
+  const input = h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder, value: shown });
   input.addEventListener('input', () => onChange?.(parseNum(input.value)));
   input.addEventListener('focus', () => input.select());
   return input;
