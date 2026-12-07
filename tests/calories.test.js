@@ -64,6 +64,15 @@ describe('dailySummary', () => {
     expect(s.target).toBeCloseTo(1606, 0);
     expect(s.balance).toBeCloseTo(1800 - 2746, 0);
   });
+  it('le temps de cardio fait pendant la séance n\'est pas compté en muscu', () => {
+    const s = dailySummary({
+      profile, kg: 80, date: '2026-12-07', steps: 0,
+      cardioLogs: [{ workoutId: 'w1', indoor: true, segments: [{ min: 20, kmh: 5, grade: 0 }] }],
+      workouts: [{ id: 'w1', status: 'done', startedAt: 0, endedAt: 80 * 60000 }],
+      consumed: 0,
+    });
+    expect(s.strengthKcal).toBeCloseTo(320, 1); // 60 min de muscu, pas 80
+  });
   it('profil incomplet et sans pesée : pas de NaN', () => {
     const s = dailySummary({ profile: {}, kg: null, date: '2026-12-07', steps: null, cardioLogs: [], workouts: [], consumed: 0 });
     expect(s.complete).toBe(false);

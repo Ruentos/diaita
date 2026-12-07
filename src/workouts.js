@@ -1,0 +1,51 @@
+import { repo, getMeta, setMeta } from './db/repo.js';
+import { uid } from './domain/dates.js';
+import { prefill, newRecords, suggestIncrease } from './domain/strength.js';
+
+/** Crée une séance en cours : copie figée de la séance type, séries pré-remplies. */
+export function startWorkout(program, session, history, date) {
+  const items = [];
+  const cardio = [];
+  for (const it of structuredClone(session.items)) {
+    if (it.type === 'cardio') {
+      cardio.push({ id: uid(), kind: it.kind, indoor: it.indoor, planned: it.segments, segments: structuredClone(it.segments),
+        distanceKmOverride: null, targetKm: it.targetKm ?? null, done: false });
+    } else {
+      items.push({ exerciseId: it.exerciseId, name: it.name, restSec: it.restSec ?? null, planned: it.sets,
+        done: prefill(it, history).map(s => ({ ...s, ok: false })) });
+    }
+  }
+  return { id: uid(), date, programId: program.id, sessionId: session.id, sessionName: session.name,
+    status: null, startedAt: Date.now(), items, cardio, note: '' };
+}
+
+export const saveDraft = w => setMeta('draft', w);
+export const loadDraft = () => getMeta('draft');
+export const discardDraft = () => repo.del('meta', 'draft');
+
+/** Enregistre la séance terminée, ses blocs cardio faits, et renvoie records et suggestions. */
+export async function finishWorkout(w) {
+  const history = await repo.all('workouts');
+  const done = { ...structuredClone(w), status: 'done', endedAt: Date.now() };
+  for (const c of done.cardio.filter(c => c.done)) {
+    await repo.put('cardio', { id: c.id, date: done.date, workoutId: done.id, kind: c.kind, indoor: c.indoor,
+      planned: c.planned, segments: c.segments, distanceKmOverride: c.distanceKmOverride, targetKm: c.targetKm, note: '' });
+  }
+  done.cardioIds = done.cardio.filter(c => c.done).map(c => c.id);
+  delete done.cardio;
+  await repo.put('workouts', done);
+  await discardDraft();
+  const all = [...history, done];
+  return {
+    workout: done,
+    records: newRecords(done, history),
+    suggestions: done.items.filter(i => suggestIncrease(i.exerciseId, all)).map(i => i.name),
+  };
+}
+
+export async function skipWorkout(program, session, date) {
+  const w = { id: uid(), date, programId: program.id, sessionId: session.id, sessionName: session.name,
+    status: 'skipped', startedAt: Date.now(), endedAt: Date.now(), items: [], note: '' };
+  await repo.put('workouts', w);
+  return w;
+}

@@ -48,3 +48,9 @@ export async function _resetForTests() {
   dbPromise = null;
   await deleteDB(DB_NAME);
 }
+
+/** Ferme la connexion sans effacer : simule une réouverture de l'app. */
+export async function _closeForTests() {
+  if (dbPromise) (await dbPromise).close();
+  dbPromise = null;
+}

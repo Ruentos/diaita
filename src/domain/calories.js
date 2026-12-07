@@ -1,4 +1,4 @@
-import { flatten, estimatedSteps, strideM } from './cardio.js';
+import { flatten, estimatedSteps, strideM, durationMin } from './cardio.js';
 
 const ok = v => v != null && v !== '' && Number.isFinite(+v);
 
@@ -43,6 +43,12 @@ export function workoutMinutes(w) {
   return Math.max(0, (w.endedAt - w.startedAt) / 60000);
 }
 
+/** Minutes de muscu : durée de la séance moins le cardio fait pendant celle-ci. */
+export function strengthMinutes(w, cardioLogs = []) {
+  const cardio = cardioLogs.filter(l => l.workoutId && l.workoutId === w.id).reduce((t, l) => t + durationMin(l.segments), 0);
+  return Math.max(0, workoutMinutes(w) - cardio);
+}
+
 /**
  * Bilan calorique d'une journée. Les valeurs inconnues valent null, jamais NaN.
  * cardioLogs : tous les cardios du jour (libres et dans une séance).
@@ -57,7 +63,7 @@ export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], w
   const sK = stepsKcal({ steps, treadmillSteps, kg, heightCm: profile.heightCm, baseline: adv.stepsBaseline ?? 4000, factor });
   const cK = cardioLogs.reduce((t, l) => t + cardioKcal(l, kg), 0);
   const wK = workouts.filter(w => w.status === 'done')
-    .reduce((t, w) => t + strengthKcal({ minutes: workoutMinutes(w), kg, met: adv.metStrength ?? 5 }), 0);
+    .reduce((t, w) => t + strengthKcal({ minutes: strengthMinutes(w, cardioLogs), kg, met: adv.metStrength ?? 5 }), 0);
   const complete = base != null;
   const spent = complete ? base + sK + cK + wK : null;
   const target = complete && ok(profile.deficit) ? base - profile.deficit : complete ? base : null;

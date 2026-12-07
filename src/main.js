@@ -5,6 +5,7 @@ import { getProfile } from './state.js';
 import * as onboarding from './screens/onboarding.js';
 import * as settings from './screens/settings.js';
 import * as programs from './screens/programs.js';
+import * as session from './screens/session.js';
 
 // Chaque écran exporte render(container, params).
 const screens = {
@@ -13,6 +14,8 @@ const screens = {
   seances: programs,
   programme: { render: programs.renderProgram },
   modele: { render: programs.renderTemplate },
+  seance: session,
+  'seance-vue': { render: session.renderView },
 };
 
 const app = document.getElementById('app');
