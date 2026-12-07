@@ -1,0 +1,55 @@
+import { describe, it, expect } from 'vitest';
+import { epley, recordsFor, newRecords, suggestIncrease, prefill } from '../src/domain/strength.js';
+import { nextSession } from '../src/domain/rotation.js';
+
+const w = (id, date, done, planned = [{ reps: 8, kg: 80 }, { reps: 8, kg: 80 }]) => ({
+  id, date, status: 'done', startedAt: Date.parse(date), programId: 'p',
+  items: [{ exerciseId: 'squat', name: 'Squat', planned, done }],
+});
+const full = [{ reps: 8, kg: 80, ok: true }, { reps: 8, kg: 80, ok: true }];
+
+describe('muscu', () => {
+  it('1RM d\'Epley', () => { expect(epley(100, 10)).toBeCloseTo(133.3, 1); });
+  it('records : charge max et meilleur 1RM', () => {
+    const r = recordsFor('squat', [w('a', '2026-12-01', full), w('b', '2026-12-03', [{ reps: 5, kg: 90, ok: true }])]);
+    expect(r.maxKg).toBe(90);
+    expect(r.best1RM).toBeCloseTo(105, 1);
+  });
+  it('détecte un nouveau record', () => {
+    const hist = [w('a', '2026-12-01', full)];
+    const recs = newRecords(w('b', '2026-12-03', [{ reps: 8, kg: 85, ok: true }]), hist);
+    expect(recs.map(r => r.type).sort()).toEqual(['1RM', 'maxKg']);
+  });
+  it('pas de record sur la toute première séance', () => {
+    expect(newRecords(w('a', '2026-12-01', full), [])).toEqual([]);
+  });
+  it('suggère d\'augmenter après deux séances complètes', () => {
+    expect(suggestIncrease('squat', [w('a', '2026-12-01', full), w('b', '2026-12-03', full)])).toBe(true);
+  });
+  it('pas de suggestion si une série est manquée', () => {
+    const miss = [{ reps: 8, kg: 80, ok: true }, { reps: 6, kg: 80, ok: true }];
+    expect(suggestIncrease('squat', [w('a', '2026-12-01', full), w('b', '2026-12-03', miss)])).toBe(false);
+    expect(suggestIncrease('squat', [w('a', '2026-12-01', full)])).toBe(false);
+  });
+  it('préremplit avec la dernière perf, sinon la cible', () => {
+    const item = { exerciseId: 'squat', sets: [{ reps: 8, kg: 80 }, { reps: 8, kg: 80 }, { reps: 8, kg: 80 }] };
+    expect(prefill(item, [])).toEqual(item.sets);
+    const last = w('a', '2026-12-01', [{ reps: 8, kg: 82.5, ok: true }, { reps: 7, kg: 82.5, ok: true }]);
+    expect(prefill(item, [last])).toEqual([{ reps: 8, kg: 82.5 }, { reps: 7, kg: 82.5 }, { reps: 8, kg: 80 }]);
+  });
+});
+
+describe('rotation', () => {
+  const program = { id: 'p', sessions: [{ id: 'A' }, { id: 'B' }, { id: 'C' }] };
+  const log = (sessionId, status, date) => ({ programId: 'p', sessionId, status, date, startedAt: Date.parse(date) });
+  it('aucun historique : première séance', () => { expect(nextSession(program, []).id).toBe('A'); });
+  it('après B sautée : C', () => {
+    expect(nextSession(program, [log('A', 'done', '2026-12-01'), log('B', 'skipped', '2026-12-02')]).id).toBe('C');
+  });
+  it('après C : retour à A', () => {
+    expect(nextSession(program, [log('C', 'done', '2026-12-05'), log('A', 'done', '2026-12-01')]).id).toBe('A');
+  });
+  it('ignore les séances d\'un autre programme', () => {
+    expect(nextSession(program, [{ ...log('A', 'done', '2026-12-09'), programId: 'x' }]).id).toBe('A');
+  });
+});

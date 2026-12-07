@@ -1,0 +1,26 @@
+import { daysBetween } from './dates.js';
+
+const KCAL_PER_KG = 7700;
+
+/**
+ * Compare le bilan noté à l'évolution réelle du poids.
+ * days : [{date, consumed, spent}] (jours où consommé ET dépensé sont connus).
+ * Renvoie null si moins de 21 jours ou moins de 3 pesées.
+ */
+export function recalibrate(days, weighIns) {
+  const d = days.filter(x => x.consumed > 0 && x.spent > 0);
+  const w = [...weighIns].sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (d.length < 21 || w.length < 3) return null;
+  const span = daysBetween(w[0].date, w.at(-1).date);
+  if (span < 14) return null;
+  const mean = k => d.reduce((t, x) => t + x[k], 0) / d.length;
+  const deficitPerDay = -(w.at(-1).kg - w[0].kg) * KCAL_PER_KG / span;
+  const realTdee = mean('consumed') + deficitPerDay;
+  const out = { realTdee, factor: realTdee / mean('spent'), loggedSpent: mean('spent') };
+  // Facteur relatif à appliquer au maintien de base : l'activité notée est supposée juste.
+  if (d.every(x => x.base > 0)) {
+    const activity = mean('spent') - mean('base');
+    out.baseFactor = (realTdee - activity) / mean('base');
+  }
+  return out;
+}
