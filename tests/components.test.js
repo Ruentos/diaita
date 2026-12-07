@@ -16,3 +16,11 @@ describe('numField', () => {
     expect(got).toBe(82.5);
   });
 });
+
+import { fill, h } from '../src/ui/dom.js';
+describe('fill', () => {
+  it('ignore null et false', () => {
+    const d = fill(document.createElement('div'), 'a', null, false, h('b', {}, 'x'));
+    expect(d.textContent).toBe('ax');
+  });
+});

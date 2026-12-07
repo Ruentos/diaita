@@ -26,3 +26,10 @@ export function toast(text, ms = 2200) {
   document.body.append(t);
   setTimeout(() => t.remove(), ms);
 }
+
+/** Remplace le contenu d'un élément ; ignore null/false (contrairement à replaceChildren). */
+export function fill(el, ...children) {
+  el.replaceChildren();
+  append(el, children);
+  return el;
+}

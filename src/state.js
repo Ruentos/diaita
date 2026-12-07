@@ -51,3 +51,38 @@ export async function allExercises() {
   const custom = await repo.all('exercises');
   return [...EXERCISES, ...custom].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 }
+
+import { dailySummary } from './domain/calories.js';
+import { dayConsumed } from './domain/meals.js';
+import { eachDay } from './domain/dates.js';
+
+/** Toutes les données utiles de chaque jour de from à to, avec le bilan calorique. */
+export async function loadRange(from, to) {
+  const profile = (await getProfile()) || DEFAULT_PROFILE;
+  const [weighIns, steps, cardio, workouts, mealLogs] = await Promise.all([
+    repo.byDateRange('weighIns', '0000-01-01', to),
+    repo.byDateRange('steps', from, to),
+    repo.byDateRange('cardio', from, to),
+    repo.byDateRange('workouts', from, to),
+    repo.byDateRange('mealLog', from, to),
+  ]);
+  const by = (rows, d) => rows.filter(r => r.date === d);
+  let wi = 0, kgNow = null;
+  return eachDay(from, to).map(date => {
+    while (wi < weighIns.length && weighIns[wi].date <= date) kgNow = weighIns[wi++].kg;
+    const dayCardio = by(cardio, date);
+    const dayWorkouts = by(workouts, date);
+    const dayMeals = by(mealLogs, date);
+    const stepRow = steps.find(s => s.date === date);
+    const consumed = dayConsumed(dayMeals);
+    return {
+      date, profile, kg: kgNow, steps: stepRow?.count ?? null,
+      cardioLogs: dayCardio, workouts: dayWorkouts, mealLogs: dayMeals, consumed,
+      summary: dailySummary({ profile, kg: kgNow, date, steps: stepRow?.count ?? null, cardioLogs: dayCardio, workouts: dayWorkouts, consumed }),
+    };
+  });
+}
+
+export async function loadDay(date) {
+  return (await loadRange(date, date))[0];
+}

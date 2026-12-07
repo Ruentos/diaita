@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { _resetForTests } from '../src/db/db.js';
 import { repo, setMeta } from '../src/db/repo.js';
-import { getProfile, saveProfile, latestWeight, DEFAULT_PROFILE } from '../src/state.js';
+import { getProfile, saveProfile, latestWeight, DEFAULT_PROFILE, loadDay } from '../src/state.js';
 
 beforeEach(async () => { await _resetForTests(); });
 
@@ -20,6 +20,23 @@ describe('profil', () => {
     await saveProfile({ sex: 'f' });
     await saveProfile({ heightCm: 170 });
     expect((await getProfile()).sex).toBe('f');
+  });
+});
+
+describe('données d\'une journée', () => {
+  it('assemble pesée, pas, cardio, séances, repas et bilan', async () => {
+    await saveProfile({ sex: 'h', birthYear: 1991, heightCm: 180, deficit: 500 });
+    await repo.put('weighIns', { date: '2026-12-07', kg: 80 });
+    await repo.put('steps', { date: '2026-12-08', count: 12000 });
+    await repo.put('cardio', { id: 'c', date: '2026-12-08', indoor: true, kind: 'run', segments: [{ min: 30, kmh: 8, grade: 0 }] });
+    await repo.put('mealLog', { date: '2026-12-08', moment: 'déjeuner', status: 'conforme', items: [{ kcal: 700 }] });
+    const d = await loadDay('2026-12-08');
+    expect(d.kg).toBe(80);
+    expect(d.steps).toBe(12000);
+    expect(d.consumed).toBe(700);
+    expect(d.summary.cardioKcal).toBeCloseTo(320, 1);
+    expect(d.summary.treadmillSteps).toBe(Math.round(4000 / 0.747));
+    expect(d.summary.complete).toBe(true);
   });
 });
 

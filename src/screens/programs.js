@@ -10,6 +10,7 @@ import { nextSession } from '../domain/rotation.js';
 import { durationMin, distanceKm, CARDIO_KINDS } from '../domain/cardio.js';
 import { fmtNum, fmtDuration } from '../domain/num.js';
 import { navigate } from '../router.js';
+import { openCardioSheet, cardioRow } from './cardio.js';
 
 export function cardioItemSummary(it) {
   const k = CARDIO_KINDS[it.kind]?.label ?? 'Cardio';
@@ -64,6 +65,14 @@ export async function render(app) {
         active.sessions.map(s => h('button', { class: 'chip', onclick: () => navigate(`seance/${active.id}/${s.id}`) }, s.name))));
     }
   }
+
+  const freeCardio = (await repo.all('cardio')).filter(c => !c.workoutId).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 20);
+  const kgNow = (await latestWeight(todayKey()))?.kg;
+  app.append(h('div', { class: 'row', style: { alignItems: 'center', marginTop: '18px' } }, h('h2', { style: { margin: 0 } }, 'Cardio libre'),
+    h('button', { class: 'btn small', onclick: async () => { if (await openCardioSheet()) navigate('seances'); } }, '+ Cardio')));
+  if (freeCardio.length) {
+    app.append(h('ul', { class: 'list' }, freeCardio.map(c => cardioRow(c, kgNow, async () => { if (await openCardioSheet({ log: c })) navigate('seances'); }))));
+  } else app.append(h('p', { class: 'small muted' }, 'Marche en ville, footing un jour de repos… ajoute-les ici ou depuis l\'accueil.'));
 
   const hist = workouts.filter(w => w.status).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 30);
   if (hist.length) {
