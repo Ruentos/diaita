@@ -1,0 +1,56 @@
+import { addDays, daysBetween } from './dates.js';
+
+export const DEFAULT_MOMENTS = ['petit-déj', 'déjeuner', 'collation', 'dîner'];
+
+export const STATUSES = {
+  conforme: 'Comme prévu',
+  remplacé: 'Remplacé',
+  ajouté: 'Ajouté',
+  retiré: 'Retiré',
+  écart: 'Écart',
+};
+
+const num = v => (Number.isFinite(+v) && v !== '' && v != null ? +v : 0);
+
+/** kcal d'un aliment pour une quantité (fraction du paquet, nombre de portions ou multiplicateur). */
+export function itemKcal(food, qty = 1) {
+  const q = num(qty);
+  if (food.mode === 'pack') return Math.round(num(food.kcalPer100) * num(food.netWeightG) / 100 * q);
+  if (food.mode === 'portion') return Math.round(num(food.kcalPerPortion) * q);
+  return Math.round(num(food.kcal) * q);
+}
+
+export const planKcal = entry => (entry?.items || []).reduce((t, i) => t + num(i.kcal), 0);
+
+/** Consommé du jour : somme des plats réellement mangés (un repas retiré ne garde que ce qui a été mangé). */
+export function dayConsumed(mealLogs) {
+  return mealLogs.reduce((t, l) => t + planKcal(l), 0);
+}
+
+export function deviations(mealLogs) {
+  const c = { ecarts: 0, ajouts: 0, retraits: 0, remplacements: 0, conformes: 0 };
+  for (const l of mealLogs) {
+    if (l.status === 'écart') c.ecarts++;
+    else if (l.status === 'ajouté') c.ajouts++;
+    else if (l.status === 'retiré') c.retraits++;
+    else if (l.status === 'remplacé') c.remplacements++;
+    else if (l.status === 'conforme') c.conformes++;
+  }
+  return c;
+}
+
+/** Copie les entrées du plan de la semaine fromMonday vers la semaine toMonday (copies profondes). */
+export function copyWeek(planEntries, fromMonday, toMonday) {
+  const shift = daysBetween(fromMonday, toMonday);
+  const end = addDays(fromMonday, 6);
+  return planEntries
+    .filter(p => p.date >= fromMonday && p.date <= end)
+    .map(p => ({ ...structuredClone(p), date: addDays(p.date, shift) }));
+}
+
+export const FRACTIONS = [
+  { label: 'Tout', value: 1 },
+  { label: '½', value: 0.5 },
+  { label: '⅓', value: 1 / 3 },
+  { label: '¼', value: 0.25 },
+];
