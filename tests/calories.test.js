@@ -117,3 +117,26 @@ describe('détail de la dépense', () => {
     expect(spentDetail(dailySummary({ profile, kg: null, date: '2026-12-08' }), {})).toBeNull();
   });
 });
+
+describe('cardio avec distance réelle', () => {
+  const kg = 80;
+  it('vitesse à 0 + distance réelle : calories calculées sur la distance (bug du 7 déc.)', () => {
+    const log = { kind: 'run', segments: [{ min: 40, kmh: 0, grade: 0 }], distanceKmOverride: 5 };
+    expect(cardioKcal(log, kg)).toBeCloseTo(segmentKcal({ min: 40, kmh: 7.5, grade: 0 }, kg), 6);
+    expect(cardioKcal(log, kg)).toBeGreaterThan(300);
+  });
+  it('les vitesses sont ajustées à la distance réelle', () => {
+    const log = { segments: [{ min: 40, kmh: 8, grade: 0 }], distanceKmOverride: 5 };
+    expect(cardioKcal(log, kg)).toBeCloseTo(segmentKcal({ min: 40, kmh: 7.5, grade: 0 }, kg), 6);
+  });
+  it('sans distance réelle, rien ne change', () => {
+    const log = { segments: [{ min: 40, kmh: 8, grade: 2 }], distanceKmOverride: null };
+    expect(cardioKcal(log, kg)).toBeCloseTo(segmentKcal({ min: 40, kmh: 8, grade: 2 }, kg), 6);
+  });
+  it('dans le bilan du jour, le cardio ne vaut plus 0', () => {
+    const s = dailySummary({ profile: { sex: 'm', birthYear: 1990, heightCm: 178 }, kg, date: '2026-12-07', steps: 11035,
+      cardioLogs: [{ kind: 'run', segments: [{ min: 40, kmh: 0, grade: 0 }], distanceKmOverride: 5 }] });
+    expect(s.cardioKcal).toBeGreaterThan(300);
+    expect(s.stepsKcal).toBeGreaterThan(0);
+  });
+});

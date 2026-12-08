@@ -1,4 +1,4 @@
-import { flatten, estimatedSteps, strideM, durationMin } from './cardio.js';
+import { flatten, estimatedSteps, strideM, durationMin, distanceKm } from './cardio.js';
 
 const ok = v => v != null && v !== '' && Number.isFinite(+v);
 
@@ -23,8 +23,21 @@ export function segmentKcal(seg, kg) {
   return vo2net * kg / 1000 * 5 * (+seg.min || 0);
 }
 
+/**
+ * Segments servant au calcul des calories. Si une distance réelle est notée (montre, machine),
+ * les vitesses sont ajustées pour la respecter ; sans vitesse du tout, elle est répartie sur la durée.
+ */
+function kcalSegments(log) {
+  const segs = flatten(log?.segments);
+  const real = log?.distanceKmOverride;
+  if (!ok(real) || +real <= 0) return segs;
+  const km = distanceKm(segs), min = durationMin(segs);
+  if (km > 0) return segs.map(s => ({ ...s, kmh: (+s.kmh || 0) * real / km }));
+  return min > 0 ? segs.map(s => ({ ...s, kmh: real / (min / 60) })) : segs;
+}
+
 export function cardioKcal(log, kg) {
-  return flatten(log?.segments).reduce((t, s) => t + segmentKcal(s, kg), 0);
+  return kcalSegments(log).reduce((t, s) => t + segmentKcal(s, kg), 0);
 }
 
 /** Pas du podomètre, moins ceux faits pendant les séances de cardio notées (déjà comptées par le cardio). */
