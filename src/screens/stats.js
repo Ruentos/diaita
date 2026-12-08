@@ -7,9 +7,10 @@ import { aggregate, adherence, isCompleteDay } from '../domain/periods.js';
 import { deviations } from '../domain/meals.js';
 import { recordsFor, progression } from '../domain/strength.js';
 import { recalibrate, nextMaintenanceFactor } from '../domain/recalibrate.js';
-import { todayKey, addDays, weekRange, monthRange, shortDate, parseKey } from '../domain/dates.js';
+import { todayKey, addDays, weekRange, monthRange, shortDate, parseKey, dayName } from '../domain/dates.js';
 import { fmt, fmtNum, fmtSigned } from '../domain/num.js';
 import { navigate } from '../router.js';
+import { openSpentSheet } from './spent.js';
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const KCAL_PER_KG = 7700;
@@ -63,6 +64,21 @@ export async function render(app, [mode = 'semaine', dateParam]) {
   } else {
     app.append(card({ label: 'Calories' }, h('p', { class: 'muted small', style: { margin: 0 } },
       'Aucun jour complet sur la période : il faut une journée terminée, ses repas notés et une pesée.')));
+  }
+
+  // Jour par jour : chaque jour ouvre le détail de sa dépense.
+  const withSpent = days.filter(d => d.summary.complete).reverse();
+  if (withSpent.length) {
+    app.append(card({ label: 'Jour par jour' },
+      h('div', { class: 'small muted', style: { marginBottom: '4px' } }, 'Touche un jour pour voir le détail de sa dépense.'),
+      withSpent.map(d => {
+        const s = d.summary;
+        return h('button', { class: 'dayrow', onclick: async () => { if (await openSpentSheet(d, profile)) navigate(`stats/${mode}/${anchor}`); } },
+          h('span', {}, `${dayName(d.date)} ${shortDate(d.date)}`, d.date === today ? h('span', { class: 'muted small' }, ' · en cours') : null),
+          h('span', { class: 'num small' }, `≈ ${fmt(s.spent)} kcal`,
+            d.consumed > 0 ? [' · ', h('b', { class: s.balance <= 0 ? 'good' : 'acc' }, fmtSigned(s.balance))] : null,
+            h('span', { class: 'acc' }, ' ›')));
+      })));
   }
 
   // Adhérence

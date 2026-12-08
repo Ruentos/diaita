@@ -1,8 +1,4 @@
 import { h } from '../ui/dom.js';
-import { openSheet } from '../ui/sheet.js';
-import { spentDetail, cardioKcal, strengthKcal, strengthMinutes } from '../domain/calories.js';
-import { CARDIO_KINDS } from '../domain/cardio.js';
-import { fmtDuration } from '../domain/num.js';
 import { card, progressBar } from '../ui/components.js';
 import { repo, getMeta } from '../db/repo.js';
 import { getProfile, getActiveProgram, loadDay } from '../state.js';
@@ -18,6 +14,7 @@ import { navigate } from '../router.js';
 import { estimateMinutes } from './programs.js';
 import { openCardioSheet, openStepsSheet } from './cardio.js';
 import { openWeighSheet, openMeasuresSheet } from './body.js';
+import { openSpentSheet } from './spent.js';
 
 const BACKUP_DAYS = 14;
 const reload = () => navigate('accueil');
@@ -75,7 +72,7 @@ export async function render(app) {
     s.target != null ? progressBar(s.consumed, s.target) : null,
     s.complete
       ? h('div', { class: 'small muted', style: { marginTop: '6px' } },
-        h('button', { class: 'linkbtn', onclick: e => { e.stopPropagation(); openSpentSheet(day, profile); } }, `Dépensé ≈ ${fmt(s.spent)} ›`),
+        h('button', { class: 'linkbtn', onclick: async e => { e.stopPropagation(); if (await openSpentSheet(day, profile)) reload(); } }, `Dépensé ≈ ${fmt(s.spent)} ›`),
         s.consumed > 0 ? [' · bilan ', h('b', { class: s.balance <= 0 ? 'good' : 'acc' }, fmtSigned(s.balance))] : ' · note tes repas pour le bilan')
       : h('div', { class: 'small muted', style: { marginTop: '6px' } }, 'Ajoute une pesée pour estimer ta dépense.'),
     nextMeal ? h('div', { class: 'small acc', style: { marginTop: '8px' } }, `Prochain repas à valider : ${nextMeal} ›`) : null));
@@ -115,36 +112,4 @@ export async function render(app) {
     reminders.push([backup?.lastAt ? `Dernière sauvegarde il y a plus de ${BACKUP_DAYS} jours` : 'Aucune sauvegarde de tes données', () => navigate('reglages')]);
   for (const [text, go] of reminders)
     app.append(h('button', { class: 'reminder', onclick: go }, h('span', {}, text), h('span', { class: 'acc' }, '›')));
-}
-
-/** Détail de la dépense du jour : d'où viennent les calories. */
-async function openSpentSheet(day, profile) {
-  const s = day.summary;
-  const d = spentDetail(s, { steps: day.steps });
-  if (!d) return;
-  const kg = day.kg;
-  const line = (label, kcal, ...sub) => h('div', { style: { padding: '10px 0', borderBottom: '1px solid var(--line)' } },
-    h('div', { class: 'row' }, h('b', {}, label), h('b', { class: 'num' }, `${fmt(kcal)} kcal`)),
-    ...sub.filter(Boolean).map(t => h('div', { class: 'small muted' }, t)));
-  const [base, steps, cardio, strength] = d.lines;
-  const factor = profile.advanced?.maintenanceFactor;
-  const go = await openSheet(close => h('div', {},
-    h('h2', {}, 'Dépensé aujourd’hui'),
-    h('p', { class: 'small muted' }, 'Estimations, pas des mesures.'),
-    line(base.label, base.kcal, `Ce que ton corps brûle sur la journée sans les pas ni le sport (âge, taille, poids ${fmtNum(kg, 1)} kg).`,
-      factor && factor !== 1 ? `Corrigé × ${fmtNum(factor, 3)} par le recalibrage.` : null),
-    line(steps.label, steps.kcal,
-      day.steps == null ? 'Aucun pas noté aujourd’hui.'
-        : s.treadmillSteps ? `${fmt(steps.countedSteps)} pas comptés = ${fmt(day.steps)} notés − ${fmt(s.treadmillSteps)} faits pendant le cardio (déjà comptés dans le cardio).`
-          : `${fmt(day.steps)} pas notés.`),
-    line(cardio.label, cardio.kcal, ...(day.cardioLogs.length
-      ? day.cardioLogs.map(c => `${CARDIO_KINDS[c.kind]?.label ?? 'Cardio'} · ${fmtDuration(durationMin(c.segments))} · ${fmt(cardioKcal(c, kg))} kcal`)
-      : ['Aucun cardio aujourd’hui.'])),
-    line(strength.label, strength.kcal, ...((ws => ws.length
-      ? ws.map(w => { const m = strengthMinutes(w, day.cardioLogs); return `${w.sessionName} · ${fmtDuration(m)} de muscu · ${fmt(strengthKcal({ minutes: m, kg, met: profile.advanced?.metStrength ?? 5 }))} kcal`; })
-      : ['Aucune séance terminée aujourd’hui.'])(day.workouts.filter(w => w.status === 'done')))),
-    h('div', { class: 'row', style: { padding: '12px 0 4px' } }, h('b', {}, 'Total'), h('b', { class: 'num' }, `≈ ${fmt(d.total)} kcal`)),
-    day.steps == null ? h('button', { class: 'btn primary block', onclick: () => close('steps') }, 'Noter mes pas') : null,
-    h('button', { class: 'btn ghost block', onclick: () => close() }, 'Fermer')));
-  if (go === 'steps' && await openStepsSheet({ date: day.date })) reload();
 }

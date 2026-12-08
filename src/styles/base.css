@@ -119,3 +119,6 @@ svg.chart { width: 100%; display: block; }
 .reminder { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: var(--tap); margin-bottom: 8px;
   padding: 10px 14px; border: 1px dashed var(--line); border-radius: 14px; background: transparent; color: var(--text); font: inherit; text-align: left; }
 .linkbtn { background: none; border: 0; padding: 6px 0; color: var(--text); font: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.dayrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: var(--tap);
+  padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; }
+.dayrow:last-child { border-bottom: 0; }
