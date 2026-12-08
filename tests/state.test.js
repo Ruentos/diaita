@@ -13,7 +13,8 @@ describe('profil', () => {
     const p = await getProfile();
     expect(p.deficit).toBe(DEFAULT_PROFILE.deficit);
     expect(p.advanced.metStrength).toBe(6);
-    expect(p.advanced.stepsBaseline).toBe(4000);
+    expect(p.advanced.strideFactor).toBe(0.415);
+    expect(p.advanced.stepsBaseline).toBeUndefined();
     expect(p.moments).toEqual(['petit-déj', 'déjeuner', 'collation', 'dîner']);
   });
   it('saveProfile fusionne', async () => {

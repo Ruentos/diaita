@@ -62,7 +62,6 @@ export async function render(app) {
     h('h2', {}, 'Réglages avancés'),
     h('p', { class: 'small muted' }, 'À ne toucher que si tu sais pourquoi. Ils servent aux estimations de calories.'),
     field('Intensité muscu (MET)', numField({ value: adv.metStrength, decimals: 1, onChange: v => { if (v) { adv.metStrength = v; saveAdv(); } } })),
-    field('Pas déjà inclus dans le maintien', numField({ value: adv.stepsBaseline, decimals: 0, onChange: v => { if (v != null) { adv.stepsBaseline = v; saveAdv(); } } })),
     field('Coefficient de foulée (× taille)', numField({ value: adv.strideFactor, decimals: 3, onChange: v => { if (v) { adv.strideFactor = v; saveAdv(); } } })),
     field('Correction du maintien (1 = aucune)', numField({ value: adv.maintenanceFactor, decimals: 3, onChange: v => { if (v) { adv.maintenanceFactor = v; saveAdv(); } } })),
 

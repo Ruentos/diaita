@@ -42,6 +42,11 @@ export function paceMinPerKm(log) {
 export const CARDIO_KINDS = {
   incline: { label: 'Marche inclinée', indoor: true },
   run: { label: 'Course', indoor: true },
-  walk_out: { label: 'Marche extérieure', indoor: false },
+  // Ancien type, plus proposé : la marche se note avec les pas du podomètre. Gardé pour lire les anciennes saisies.
+  walk_out: { label: 'Marche extérieure', indoor: false, legacy: true },
   distance: { label: 'Séance distance', indoor: true },
 };
+
+/** Types proposés au choix ; un ancien type reste affiché seulement s'il est déjà celui de la saisie. */
+export const cardioChoices = current => Object.entries(CARDIO_KINDS)
+  .filter(([v, k]) => !k.legacy || v === current).map(([value, k]) => ({ value, label: k.label }));

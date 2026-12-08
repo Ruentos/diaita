@@ -4,7 +4,7 @@ import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { segmentsEditor } from '../ui/segmentsEditor.js';
 import { repo } from '../db/repo.js';
 import { getProfile, latestWeight, loadDay } from '../state.js';
-import { CARDIO_KINDS, durationMin, effectiveDistanceKm, paceMinPerKm, estimatedSteps } from '../domain/cardio.js';
+import { CARDIO_KINDS, cardioChoices, durationMin, effectiveDistanceKm, paceMinPerKm, estimatedSteps } from '../domain/cardio.js';
 import { cardioKcal, stepsKcal } from '../domain/calories.js';
 import { stepGoal } from '../domain/steps.js';
 import { uid, todayKey, shortDate } from '../domain/dates.js';
@@ -13,7 +13,6 @@ import { fmt, fmtNum, fmtKcal, fmtPace, fmtDuration } from '../domain/num.js';
 const DEFAULT_SEGMENTS = {
   incline: [{ min: 40, kmh: 5, grade: 12 }],
   run: [{ min: 10, kmh: 7, grade: 0 }, { min: 30, kmh: 8, grade: 0 }],
-  walk_out: [{ min: 45, kmh: 5, grade: 0 }],
   distance: [{ min: 60, kmh: 8, grade: 0 }],
 };
 
@@ -46,7 +45,10 @@ export async function openCardioSheet({ date = todayKey(), log = null } = {}) {
       fill(wrap,
         h('h2', {}, log ? 'Modifier le cardio' : 'Ajouter du cardio'),
         field('Date', dateInput),
-        chips({ options: Object.entries(CARDIO_KINDS).map(([value, k]) => ({ value, label: k.label })), value: c.kind, onChange: v => {
+        log ? null : h('div', { class: 'card small', style: { margin: '8px 0 12px' } },
+          h('div', {}, 'Juste marché ? Pas besoin de cardio : note le total de pas de ton podomètre.'),
+          h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: () => close('steps') }, 'Noter mes pas du jour')),
+        chips({ options: cardioChoices(c.kind), value: c.kind, onChange: v => {
           c.kind = v; c.indoor = CARDIO_KINDS[v].indoor;
           if (!log) c.segments = structuredClone(lastOfKind(v)?.segments ?? DEFAULT_SEGMENTS[v]);
           draw();
@@ -68,6 +70,7 @@ export async function openCardioSheet({ date = todayKey(), log = null } = {}) {
     return wrap;
   });
 
+  if (res === 'steps') return openStepsSheet({ date: c.date });
   if (res === 'save') {
     await repo.put('cardio', c);
     toast('Cardio enregistré');
@@ -95,11 +98,10 @@ export async function openStepsSheet({ date = todayKey() } = {}) {
       const tm = day.summary.treadmillSteps;
       fill(info,
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Objectif du jour'), h('b', {}, fmt(goal))),
-        tm ? h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Pas estimés pendant le cardio (retirés)'), h('span', {}, '− ' + fmt(tm))) : null,
-        h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Déjà compris dans le maintien'), h('span', {}, '− ' + fmt(profile.advanced.stepsBaseline))),
+        tm ? h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Pas des séances de cardio (retirés)'), h('span', {}, '− ' + fmt(tm))) : null,
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Calories des pas'),
           h('b', {}, fmtKcal(stepsKcal({ steps: count, treadmillSteps: tm, kg: day.kg, heightCm: profile.heightCm,
-            baseline: profile.advanced.stepsBaseline, factor: profile.advanced.strideFactor }), true))));
+            factor: profile.advanced.strideFactor }), true))));
     };
     const dateInput = h('input', { type: 'date', value: d, max: todayKey() });
     const input = numField({ value: count, decimals: 0, placeholder: '10 000', onChange: v => { count = v; updateInfo(); } });
@@ -111,7 +113,7 @@ export async function openStepsSheet({ date = todayKey() } = {}) {
       updateInfo();
     };
     wrap.append(h('h2', {}, 'Pas du jour'),
-      h('p', { class: 'small muted' }, 'Recopie le total affiché par ton téléphone (app Santé / Google Fit).'),
+      h('p', { class: 'small muted' }, 'Le total du jour affiché par ton podomètre (Santé, Google Fit…), marche comprise. Les pas de tes séances de cardio notées sont retirés automatiquement : ils sont déjà comptés dans le cardio.'),
       field('Date', dateInput), field('Nombre de pas', input), info,
       h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Enregistrer'));
     updateInfo();

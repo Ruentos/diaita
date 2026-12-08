@@ -85,10 +85,10 @@ export async function render(app) {
       h('div', { class: 'big' }, lastW ? fmtNum(lastW.kg, 1) : '—'),
       h('div', { class: 'small muted' }, lastW && prevW ? `${fmtSigned(lastW.kg - prevW.kg, 1)} kg` : lastW ? `le ${shortDate(lastW.date)}` : 'pas de pesée')),
     card({ label: 'Pas', onclick: async () => { if (await openStepsSheet({ date: today })) reload(); } },
-      h('div', { class: 'big' }, day.steps != null ? fmt(day.steps) : '—'),
+      day.steps != null ? h('div', { class: 'big' }, fmt(day.steps)) : h('button', { class: 'btn small primary', style: { margin: '2px 0 6px' } }, 'Noter mes pas'),
       h('div', { class: 'small muted' }, `/ ${fmt(goal)}`),
       day.steps != null ? progressBar(day.steps, goal) : null,
-      tm ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, `dont ≈ ${fmt(tm)} pendant le cardio`) : null)));
+      tm ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, `dont ≈ ${fmt(tm)} en séance de cardio`) : null)));
 
   // Cardio de la semaine
   const cardioMin = Math.round(weekCardio.reduce((t, l) => t + durationMin(l.segments), 0));

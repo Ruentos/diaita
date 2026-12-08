@@ -108,15 +108,15 @@ Trois choses distinctes :
 
 ### 5.7 Calories : les chiffres
 *(Formules précisées après relecture — choix de Claude, à valider.)*
-- **Maintien de base** = métabolisme de base (Mifflin-St Jeor : âge, sexe, taille saisis une fois, poids = dernière pesée) × 1,2. Le facteur 1,2 couvre la vie quotidienne, y compris ~4 000 pas.
-- **Pas** : seuls les pas **au-delà de 4 000**, après retrait des pas estimés des séances tapis/course, ajoutent des calories. Coût net de la marche ≈ 0,5 kcal × kg × km. Longueur de foulée par défaut = taille × 0,415 (réglable).
+- **Maintien de base** = métabolisme de base (Mifflin-St Jeor : âge, sexe, taille saisis une fois, poids = dernière pesée) × 1,2. Le facteur 1,2 couvre la vie quotidienne hors pas. *(Modifié le 8 déc. 2026 à la demande de l'utilisateur : plus de seuil de 4 000 pas.)*
+- **Pas** : tous les pas du podomètre, après retrait des pas estimés des séances de cardio notées (marche inclinée, course, distance), ajoutent des calories. La marche ordinaire ne se saisit pas en cardio : seulement via le total de pas. Coût net de la marche ≈ 0,5 kcal × kg × km. Longueur de foulée par défaut = taille × 0,415 (réglable).
 - **Séances cardio** : coût **net** (au-dessus du repos) par les équations ACSM marche/course, segment par segment, avec vitesse et pente.
 - **Séances muscu** : coût net ≈ (MET 5 − 1) × kg × heures, réglable, affiché « ≈ ».
 - **Dépensé du jour** = maintien de base + pas + cardio + muscu. C'est le chiffre « Dépensé » de l'accueil.
 - **Consommé** = somme des repas réels.
 - **Cible de calories** = maintien de base − déficit choisi (réglage, ex. 500). Fixe dans la journée, c'est le « / 2 300 » de l'accueil. Le sport ne relève pas la cible : il creuse le bilan.
 - **Bilan** = consommé − dépensé du jour (négatif = déficit).
-- MET muscu, seuil de 4 000 pas et foulée sont dans un écran « Réglages avancés ».
+- MET muscu, foulée sont dans un écran « Réglages avancés ».
 - Vues : jour, semaine, mois.
 - **Recalibrage** : après 3-4 semaines de pesées, comparer le bilan cumulé à l'évolution réelle du poids et proposer un maintien corrigé.
 - Toute valeur estimée est signalée comme telle (« ≈ »).

@@ -7,7 +7,7 @@ export const DEFAULT_PROFILE = {
   deficit: 500, sessionsPerWeek: 4, cardioMinPerWeek: 150, restSecDefault: 90, weighDay: 1,
   stepsCfg: { ...DEFAULT_STEPS },
   moments: DEFAULT_MOMENTS,
-  advanced: { metStrength: 5, stepsBaseline: 4000, strideFactor: 0.415, maintenanceFactor: 1 },
+  advanced: { metStrength: 5, strideFactor: 0.415, maintenanceFactor: 1 },
 };
 
 export async function getProfile() {
@@ -16,7 +16,7 @@ export async function getProfile() {
   return {
     ...DEFAULT_PROFILE, ...p,
     stepsCfg: { ...DEFAULT_PROFILE.stepsCfg, ...p.stepsCfg },
-    advanced: { ...DEFAULT_PROFILE.advanced, ...p.advanced },
+    advanced: (({ stepsBaseline, ...a }) => a)({ ...DEFAULT_PROFILE.advanced, ...p.advanced }), // ancien seuil de pas retiré
     moments: p.moments?.length ? p.moments : DEFAULT_MOMENTS,
   };
 }

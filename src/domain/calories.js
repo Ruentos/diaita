@@ -8,7 +8,7 @@ export function bmr({ sex, kg, heightCm, age }) {
   return 10 * kg + 6.25 * heightCm - 5 * age + (sex === 'f' ? -161 : 5);
 }
 
-/** BMR × 1,2 (vie quotidienne, ~4 000 pas inclus) × facteur de recalibrage. */
+/** BMR × 1,2 (vie quotidienne hors pas : les pas sont comptés à part) × facteur de recalibrage. */
 export function baseMaintenance(p) {
   const b = bmr(p);
   return b == null ? null : b * 1.2 * (ok(p.maintenanceFactor) ? +p.maintenanceFactor : 1);
@@ -27,9 +27,10 @@ export function cardioKcal(log, kg) {
   return flatten(log?.segments).reduce((t, s) => t + segmentKcal(s, kg), 0);
 }
 
-export function stepsKcal({ steps, treadmillSteps = 0, kg, heightCm, baseline = 4000, factor = 0.415 }) {
+/** Pas du podomètre, moins ceux faits pendant les séances de cardio notées (déjà comptées par le cardio). */
+export function stepsKcal({ steps, treadmillSteps = 0, kg, heightCm, factor = 0.415 }) {
   if (!ok(steps) || !ok(kg) || !ok(heightCm)) return 0;
-  const counted = Math.max(0, steps - treadmillSteps - baseline);
+  const counted = Math.max(0, steps - treadmillSteps);
   return 0.5 * kg * counted * strideM(heightCm, factor) / 1000;
 }
 
@@ -61,7 +62,7 @@ export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], w
   // Pas faits pendant le cardio (tapis ou dehors) : le téléphone les a comptés, le cardio aussi → retirés des pas.
   const treadmillSteps = cardioLogs.filter(l => l.phone !== false)
     .reduce((t, l) => t + estimatedSteps(l, profile.heightCm, factor), 0);
-  const sK = stepsKcal({ steps, treadmillSteps, kg, heightCm: profile.heightCm, baseline: adv.stepsBaseline ?? 4000, factor });
+  const sK = stepsKcal({ steps, treadmillSteps, kg, heightCm: profile.heightCm, factor });
   const cK = cardioLogs.reduce((t, l) => t + cardioKcal(l, kg), 0);
   const wK = workouts.filter(w => w.status === 'done')
     .reduce((t, w) => t + strengthKcal({ minutes: strengthMinutes(w, cardioLogs), kg, met: adv.metStrength ?? 5 }), 0);

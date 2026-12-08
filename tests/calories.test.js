@@ -28,11 +28,15 @@ describe('cardio (ACSM, coût net)', () => {
 });
 
 describe('pas', () => {
-  it('ne compte que les pas au-delà de 4 000, nets du tapis', () => {
-    expect(stepsKcal({ steps: 12000, treadmillSteps: 6693, kg: 80, heightCm: 180 })).toBeCloseTo(39.05, 1);
+  it('tous les pas du podomètre comptent, moins ceux des séances de cardio', () => {
+    // (12 000 − 6 693) pas × 0,747 m = 3,964 km × 0,5 × 80 kg
+    expect(stepsKcal({ steps: 12000, treadmillSteps: 6693, kg: 80, heightCm: 180 })).toBeCloseTo(158.57, 1);
   });
-  it('sous le seuil : zéro', () => {
-    expect(stepsKcal({ steps: 3000, treadmillSteps: 0, kg: 80, heightCm: 180 })).toBe(0);
+  it('petite journée : comptée aussi, plus de seuil de 4 000', () => {
+    expect(stepsKcal({ steps: 3000, treadmillSteps: 0, kg: 80, heightCm: 180 })).toBeCloseTo(89.64, 1);
+  });
+  it('plus de pas de cardio que de pas notés : zéro, jamais négatif', () => {
+    expect(stepsKcal({ steps: 3000, treadmillSteps: 5000, kg: 80, heightCm: 180 })).toBe(0);
   });
 });
 
@@ -83,9 +87,9 @@ describe('dailySummary', () => {
 });
 
 describe('pas du cardio dehors', () => {
-  it('la marche dehors est retirée des pas du jour (le téléphone l\'a comptée) : pas compté deux fois', () => {
-    const profile = { sex: 'h', birthYear: 1991, heightCm: 180, deficit: 500, advanced: { stepsBaseline: 4000, strideFactor: 0.415, metStrength: 5, maintenanceFactor: 1 } };
-    const walk = { kind: 'walk_out', indoor: false, segments: [{ min: 45, kmh: 5, grade: 0 }] };
+  it('la course dehors est retirée des pas du jour (le téléphone l\'a comptée) : pas compté deux fois', () => {
+    const profile = { sex: 'h', birthYear: 1991, heightCm: 180, deficit: 500, advanced: { strideFactor: 0.415, metStrength: 5, maintenanceFactor: 1 } };
+    const walk = { kind: 'run', indoor: false, segments: [{ min: 40, kmh: 9, grade: 0 }] };
     const s = dailySummary({ profile, kg: 80, date: '2026-12-08', steps: 12000, cardioLogs: [walk] });
     expect(s.treadmillSteps).toBeGreaterThan(4000);
     const alone = dailySummary({ profile, kg: 80, date: '2026-12-08', steps: 12000 - s.treadmillSteps, cardioLogs: [] });

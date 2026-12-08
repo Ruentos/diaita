@@ -37,6 +37,6 @@ L'app installée récupère la nouvelle version en arrière-plan ; elle s'affich
 
 ## Calculs
 
-Estimations, pas des mesures : maintien de base Mifflin-St Jeor × 1,2, coût net du cardio (ACSM), pas au-delà de 4 000/jour (ceux du tapis sont retirés), renforcement en MET.
+Estimations, pas des mesures : maintien de base Mifflin-St Jeor × 1,2, coût net du cardio (ACSM), pas du podomètre (moins ceux des séances de cardio notées), renforcement en MET.
 Après 3 semaines de repas notés et 3 pesées, l'écran Stats propose de recalibrer le maintien sur l'évolution réelle du poids.
 Détails : `docs/superpowers/specs/2026-12-07-workout-app-design.md`.

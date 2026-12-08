@@ -28,3 +28,13 @@ describe('segments cardio', () => {
     expect(paceMinPerKm({ segments: [] })).toBeNull();
   });
 });
+
+import { cardioChoices } from '../src/domain/cardio.js';
+describe('types de cardio proposés', () => {
+  it('la marche extérieure n\'est plus proposée (elle passe par les pas)', () => {
+    expect(cardioChoices('incline').map(o => o.value)).toEqual(['incline', 'run', 'distance']);
+  });
+  it('une ancienne saisie de marche extérieure reste modifiable', () => {
+    expect(cardioChoices('walk_out').map(o => o.value)).toContain('walk_out');
+  });
+});

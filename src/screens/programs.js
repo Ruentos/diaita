@@ -7,7 +7,7 @@ import { getPrograms, getActiveProgram, setActiveProgram, allExercises, latestWe
 import { uid, todayKey, shortDate } from '../domain/dates.js';
 import { makeSets, setsSummary } from '../domain/strength.js';
 import { nextSession } from '../domain/rotation.js';
-import { durationMin, distanceKm, CARDIO_KINDS } from '../domain/cardio.js';
+import { durationMin, distanceKm, CARDIO_KINDS, cardioChoices } from '../domain/cardio.js';
 import { fmtNum, fmtDuration } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { openCardioSheet, cardioRow } from './cardio.js';
@@ -216,7 +216,7 @@ export function cardioForm(it, kg, { title = 'Cardio' } = {}) {
   const draw = () => {
     wrap.innerHTML = '';
     wrap.append(h('h2', {}, title),
-      chips({ options: Object.entries(CARDIO_KINDS).map(([value, k]) => ({ value, label: k.label })), value: it.kind,
+      chips({ options: cardioChoices(it.kind), value: it.kind,
         onChange: v => { it.kind = v; it.indoor = CARDIO_KINDS[v].indoor; draw(); } }));
     if (it.kind === 'run' || it.kind === 'distance') {
       wrap.append(h('div', { style: { marginTop: '10px' } }, segmented({ options: [{ value: true, label: 'Tapis' }, { value: false, label: 'Dehors' }], value: it.indoor, onChange: v => { it.indoor = v; } })));
