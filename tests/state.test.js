@@ -50,3 +50,20 @@ describe('dernier poids connu', () => {
     expect(await latestWeight('2026-11-01')).toBeNull();
   });
 });
+
+describe('jour antérieur à la première pesée', () => {
+  it('prend la première pesée (bug du lundi 7 : pesée d’inscription le 8)', async () => {
+    await saveProfile({ sex: 'h', birthYear: 1991, heightCm: 180 });
+    await repo.put('weighIns', { date: '2026-12-08', kg: 83.7 });
+    await repo.put('weighIns', { date: '2026-12-15', kg: 83 });
+    await repo.put('steps', { date: '2026-12-07', count: 11035 });
+    const d = await loadDay('2026-12-07');
+    expect(d.kg).toBe(83.7);
+    expect(d.summary.complete).toBe(true);
+    expect(d.summary.stepsKcal).toBeGreaterThan(0);
+  });
+  it('sans aucune pesée, reste inconnu', async () => {
+    await saveProfile({ sex: 'h', birthYear: 1991, heightCm: 180 });
+    expect((await loadDay('2026-12-07')).summary.complete).toBe(false);
+  });
+});

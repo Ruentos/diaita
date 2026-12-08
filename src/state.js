@@ -60,14 +60,15 @@ import { eachDay } from './domain/dates.js';
 export async function loadRange(from, to) {
   const profile = (await getProfile()) || DEFAULT_PROFILE;
   const [weighIns, steps, cardio, workouts, mealLogs] = await Promise.all([
-    repo.byDateRange('weighIns', '0000-01-01', to),
+    repo.byDateRange('weighIns', '0000-01-01', '9999-12-31'),
     repo.byDateRange('steps', from, to),
     repo.byDateRange('cardio', from, to),
     repo.byDateRange('workouts', from, to),
     repo.byDateRange('mealLog', from, to),
   ]);
   const by = (rows, d) => rows.filter(r => r.date === d);
-  let wi = 0, kgNow = null;
+  // Avant la première pesée (ex. jours notés avant l'inscription), on prend la première pesée connue.
+  let wi = 0, kgNow = weighIns[0]?.kg ?? null;
   return eachDay(from, to).map(date => {
     while (wi < weighIns.length && weighIns[wi].date <= date) kgNow = weighIns[wi++].kg;
     const dayCardio = by(cardio, date);
