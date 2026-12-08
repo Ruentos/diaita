@@ -96,3 +96,24 @@ describe('pas du cardio dehors', () => {
     expect(s.stepsKcal).toBeCloseTo(alone.stepsKcal, 5);
   });
 });
+
+import { spentDetail } from '../src/domain/calories.js';
+describe('détail de la dépense', () => {
+  const profile = { sex: 'h', birthYear: 1991, heightCm: 180, deficit: 500, advanced: { strideFactor: 0.415, metStrength: 5, maintenanceFactor: 1 } };
+  const s = dailySummary({ profile, kg: 80, date: '2026-12-08', steps: 12000,
+    cardioLogs: [{ id: 'c', kind: 'incline', indoor: true, segments: [{ min: 30, kmh: 5, grade: 10 }] }],
+    workouts: [{ id: 'w', status: 'done', startedAt: 0, endedAt: 3600000 }] });
+  it('une ligne par source, dans l\'ordre, et le total égal au dépensé', () => {
+    const d = spentDetail(s, { steps: 12000 });
+    expect(d.lines.map(l => l.key)).toEqual(['base', 'steps', 'cardio', 'strength']);
+    expect(d.lines.reduce((t, l) => t + l.kcal, 0)).toBeCloseTo(s.spent, 6);
+    expect(d.total).toBe(s.spent);
+  });
+  it('explique les pas comptés : notés moins ceux du cardio', () => {
+    const steps = spentDetail(s, { steps: 12000 }).lines.find(l => l.key === 'steps');
+    expect(steps.countedSteps).toBe(12000 - s.treadmillSteps);
+  });
+  it('sans pesée : rien à détailler', () => {
+    expect(spentDetail(dailySummary({ profile, kg: null, date: '2026-12-08' }), {})).toBeNull();
+  });
+});

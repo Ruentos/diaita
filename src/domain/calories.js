@@ -76,3 +76,17 @@ export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], w
     complete,
   };
 }
+
+/** Détail de la dépense d'un jour, ligne par ligne (somme = spent). null si la dépense est inconnue. */
+export function spentDetail(summary, { steps } = {}) {
+  if (!summary?.complete) return null;
+  return {
+    total: summary.spent,
+    lines: [
+      { key: 'base', label: 'Maintien de base', kcal: summary.base },
+      { key: 'steps', label: 'Pas', kcal: summary.stepsKcal, countedSteps: Math.max(0, (steps || 0) - summary.treadmillSteps) },
+      { key: 'cardio', label: 'Cardio', kcal: summary.cardioKcal },
+      { key: 'strength', label: 'Renforcement', kcal: summary.strengthKcal },
+    ],
+  };
+}
