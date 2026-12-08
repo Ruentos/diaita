@@ -23,10 +23,19 @@ export const saveDraft = w => setMeta('draft', w);
 export const loadDraft = () => getMeta('draft');
 export const discardDraft = () => repo.del('meta', 'draft');
 
+const GRACE_MS = 5 * 60000;
+const MAX_MS = 3 * 3600000;
+
+/** Fin retenue : 5 min après la dernière série ou cardio validé (téléphone oublié avant « Terminer »), au plus 3 h. */
+export function sessionEndAt(w, now = Date.now()) {
+  const last = w.lastActivityAt ?? now;
+  return Math.max(w.startedAt, Math.min(now, last + GRACE_MS, w.startedAt + MAX_MS));
+}
+
 /** Enregistre la séance terminée, ses blocs cardio faits, et renvoie records et suggestions. */
 export async function finishWorkout(w) {
   const history = await repo.all('workouts');
-  const done = { ...structuredClone(w), status: 'done', endedAt: Date.now() };
+  const done = { ...structuredClone(w), status: 'done', endedAt: sessionEndAt(w) };
   for (const c of done.cardio.filter(c => c.done)) {
     await repo.put('cardio', { id: c.id, date: done.date, workoutId: done.id, kind: c.kind, indoor: c.indoor,
       planned: c.planned, segments: c.segments, distanceKmOverride: c.distanceKmOverride, targetKm: c.targetKm, note: '' });

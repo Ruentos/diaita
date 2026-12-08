@@ -58,7 +58,8 @@ export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], w
   const age = ok(profile.birthYear) && date ? +date.slice(0, 4) - profile.birthYear : null;
   const base = baseMaintenance({ sex: profile.sex, kg, heightCm: profile.heightCm, age, maintenanceFactor: adv.maintenanceFactor });
   const factor = adv.strideFactor ?? 0.415;
-  const treadmillSteps = cardioLogs.filter(l => l.indoor)
+  // Pas faits pendant le cardio (tapis ou dehors) : le téléphone les a comptés, le cardio aussi → retirés des pas.
+  const treadmillSteps = cardioLogs.filter(l => l.phone !== false)
     .reduce((t, l) => t + estimatedSteps(l, profile.heightCm, factor), 0);
   const sK = stepsKcal({ steps, treadmillSteps, kg, heightCm: profile.heightCm, baseline: adv.stepsBaseline ?? 4000, factor });
   const cK = cardioLogs.reduce((t, l) => t + cardioKcal(l, kg), 0);

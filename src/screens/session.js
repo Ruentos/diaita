@@ -106,6 +106,7 @@ export async function render(app, [programId, sessionId]) {
   function toggle(it, k) {
     const s = it.done[k];
     s.ok = !s.ok;
+    w.lastActivityAt = Date.now();
     save(); draw();
     if (s.ok) restTimer(restFor(it));
     else stopTimer();
@@ -122,6 +123,7 @@ export async function render(app, [programId, sessionId]) {
     if (!ok) return;
     const wasOk = it.done[k].ok;
     it.done[k] = { reps: s.reps, kg: s.kg, ok: ok === true ? true : wasOk };
+    if (ok === true) w.lastActivityAt = Date.now();
     // Propage la nouvelle charge aux séries suivantes non validées.
     for (let j = k + 1; j < it.done.length; j++) if (!it.done[j].ok && it.done[j].kg === it.planned[j]?.kg) it.done[j].kg = s.kg;
     await save(); draw();
@@ -136,7 +138,7 @@ export async function render(app, [programId, sessionId]) {
         `${fmtDuration(durationMin(c.segments))} · ${fmtNum(effectiveDistanceKm(c), 2)} km · ${fmtKcal(cardioKcal(c, kg), true)}`),
       h('div', { class: 'grid2', style: { marginTop: '10px' } },
         h('button', { class: 'btn', onclick: () => editCardio(c) }, 'Modifier'),
-        h('button', { class: `btn ${c.done ? 'ghost' : 'primary'}`, onclick: () => { c.done = !c.done; save(); draw(); } }, c.done ? 'Annuler' : 'Fait comme prévu')),
+        h('button', { class: `btn ${c.done ? 'ghost' : 'primary'}`, onclick: () => { c.done = !c.done; w.lastActivityAt = Date.now(); save(); draw(); } }, c.done ? 'Annuler' : 'Fait comme prévu')),
       h('button', { class: 'btn small ghost', style: { marginTop: '8px' }, onclick: () => { w.cardio.splice(idx, 1); save(); draw(); } }, 'Retirer'));
   }
 
@@ -150,6 +152,7 @@ export async function render(app, [programId, sessionId]) {
       h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Enregistrer (fait)')));
     if (!ok) return;
     Object.assign(c, copy, { done: true });
+    w.lastActivityAt = Date.now();
     await save(); draw();
   }
 

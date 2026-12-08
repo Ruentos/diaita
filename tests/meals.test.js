@@ -93,3 +93,16 @@ describe('prochain repas à valider', () => {
     expect(nextMealToValidate(moments, [{ moment: 'dîner', items: [{ kcal: 1 }] }], [{ moment: 'dîner' }])).toBeNull();
   });
 });
+
+describe('jours incomplets', () => {
+  const d = (date, consumed) => ({ date, consumed, spent: 2600, balance: consumed - 2600, base: 2100 });
+  it('aujourd\'hui (en cours) ne compte pas dans les moyennes', () => {
+    const a = aggregate([d('2026-12-07', 2000), d('2026-12-08', 400)], { today: '2026-12-08' });
+    expect(a.daysWithData).toBe(1);
+    expect(a.mean.consumed).toBe(2000);
+  });
+  it('un jour où seul un en-cas est noté (< 40 % du maintien de base) ne compte pas', () => {
+    const a = aggregate([d('2026-12-05', 2000), d('2026-12-06', 300)]);
+    expect(a.daysWithData).toBe(1);
+  });
+});

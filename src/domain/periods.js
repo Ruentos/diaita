@@ -2,9 +2,18 @@ import { eachDay } from './dates.js';
 import { durationMin } from './cardio.js';
 import { stepGoal } from './steps.js';
 
-/** days : [{date, consumed, spent, balance, base}] → sommes et moyennes sur les jours renseignés. */
-export function aggregate(days) {
-  const withData = days.filter(d => d.spent != null && d.consumed > 0);
+const MIN_SHARE = 0.4; // en dessous de 40 % du maintien de base, on considère que les repas n'ont pas tous été notés
+
+/** Jour exploitable pour un bilan : terminé (avant today) et repas visiblement tous notés. */
+export function isCompleteDay(d, today) {
+  if (d.spent == null || !(d.consumed > 0)) return false;
+  if (today && d.date >= today) return false;
+  return !(d.base > 0) || d.consumed >= MIN_SHARE * d.base;
+}
+
+/** days : [{date, consumed, spent, balance, base}] → sommes et moyennes sur les jours complets. */
+export function aggregate(days, { today } = {}) {
+  const withData = days.filter(d => isCompleteDay(d, today));
   const sum = { consumed: 0, spent: 0, balance: 0, base: 0 };
   for (const d of withData) for (const k of Object.keys(sum)) sum[k] += +d[k] || 0;
   const n = withData.length;

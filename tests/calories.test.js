@@ -81,3 +81,14 @@ describe('dailySummary', () => {
     expect(s.consumed).toBe(0);
   });
 });
+
+describe('pas du cardio dehors', () => {
+  it('la marche dehors est retirée des pas du jour (le téléphone l\'a comptée) : pas compté deux fois', () => {
+    const profile = { sex: 'h', birthYear: 1991, heightCm: 180, deficit: 500, advanced: { stepsBaseline: 4000, strideFactor: 0.415, metStrength: 5, maintenanceFactor: 1 } };
+    const walk = { kind: 'walk_out', indoor: false, segments: [{ min: 45, kmh: 5, grade: 0 }] };
+    const s = dailySummary({ profile, kg: 80, date: '2026-12-08', steps: 12000, cardioLogs: [walk] });
+    expect(s.treadmillSteps).toBeGreaterThan(4000);
+    const alone = dailySummary({ profile, kg: 80, date: '2026-12-08', steps: 12000 - s.treadmillSteps, cardioLogs: [] });
+    expect(s.stepsKcal).toBeCloseTo(alone.stepsKcal, 5);
+  });
+});

@@ -49,6 +49,13 @@ describe('sauvegarde complète', () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it('un fichier sans données (data vide) est refusé au lieu de tout effacer', async () => {
+    await seed();
+    const before = await snapshot();
+    await expect(importAll({ app: 'diaita', schema: 1, data: {} })).rejects.toThrow(/incomplète/);
+    expect(await snapshot()).toEqual(before);
+  });
+
   it('une ligne invalide au milieu : rien n\'est écrit', async () => {
     await seed();
     const before = await snapshot();

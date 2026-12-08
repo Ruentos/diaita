@@ -95,7 +95,7 @@ export async function openStepsSheet({ date = todayKey() } = {}) {
       const tm = day.summary.treadmillSteps;
       fill(info,
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Objectif du jour'), h('b', {}, fmt(goal))),
-        tm ? h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Pas estimés sur le tapis (retirés)'), h('span', {}, '− ' + fmt(tm))) : null,
+        tm ? h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Pas estimés pendant le cardio (retirés)'), h('span', {}, '− ' + fmt(tm))) : null,
         h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Déjà compris dans le maintien'), h('span', {}, '− ' + fmt(profile.advanced.stepsBaseline))),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Calories des pas'),
           h('b', {}, fmtKcal(stepsKcal({ steps: count, treadmillSteps: tm, kg: day.kg, heightCm: profile.heightCm,

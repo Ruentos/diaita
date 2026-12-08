@@ -84,3 +84,23 @@ describe('nouveau facteur de maintien', () => {
   });
   it('facteur actuel absent : 1', () => { expect(nextMaintenanceFactor(undefined, 0.9)).toBeCloseTo(0.9, 5); });
 });
+
+describe('recalibrage robuste', () => {
+  const base = Array.from({ length: 28 }, (_, i) => ({ date: addDays('2026-12-01', i), consumed: 2000, spent: 2500, base: 2100 }));
+  const weights = [{ date: '2026-12-01', kg: 82 }, { date: '2026-12-15', kg: 81.5 }, { date: '2026-12-28', kg: 81 }];
+  it('ignore les jours à moitié notés et le jour en cours', () => {
+    const ref = recalibrate(base, weights);
+    const withPartial = base.map((x, i) => (i % 4 === 0 ? { ...x, consumed: 300 } : x)).concat([{ date: '2026-12-29', consumed: 2000, spent: 2500, base: 2100 }]);
+    const r = recalibrate(withPartial.concat(base.filter((_, i) => i % 4 === 0)), weights, '2026-12-29');
+    expect(r.realTdee).toBeCloseTo(ref.realTdee, 6);
+  });
+  it('tendance de toutes les pesées, pas seulement la première et la dernière', () => {
+    // perte régulière de 0,5 kg/sem, dernière pesée gonflée d'1 kg d'eau
+    const ws = [0, 7, 14, 21, 27].map((x, i) => ({ date: addDays('2026-12-01', x), kg: 82 - 0.5 * x / 7 + (i === 4 ? 1 : 0) }));
+    const r = recalibrate(base, ws);
+    const xs = [0, 7, 14, 21, 27], ys = ws.map(w => w.kg);
+    const mx = xs.reduce((a, b) => a + b) / 5, my = ys.reduce((a, b) => a + b) / 5;
+    const slope = xs.reduce((t, x, i) => t + (x - mx) * (ys[i] - my), 0) / xs.reduce((t, x) => t + (x - mx) ** 2, 0);
+    expect(r.realTdee).toBeCloseTo(2000 - slope * 7700, 6);
+  });
+});

@@ -63,3 +63,27 @@ describe('séance en cours', () => {
     expect(await loadDraft()).toBeUndefined();
   });
 });
+
+import { vi } from 'vitest';
+describe('durée enregistrée de la séance', () => {
+  const T = Date.parse('2026-12-08T18:00:00');
+  const finishAt = async (w, now) => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(now);
+    try { return (await finishWorkout(w)).workout; } finally { vi.useRealTimers(); }
+  };
+  it('s\'arrête 5 min après la dernière série validée, pas au moment où on tape Terminer', async () => {
+    const w = { ...startWorkout(program, program.sessions[0], [], '2026-12-08'), startedAt: T, lastActivityAt: T + 50 * 60000 };
+    const done = await finishAt(w, T + 4 * 3600000);
+    expect(done.endedAt).toBe(T + 55 * 60000);
+  });
+  it('plafonnée à 3 h', async () => {
+    const w = { ...startWorkout(program, program.sessions[0], [], '2026-12-08'), startedAt: T, lastActivityAt: T + 5 * 3600000 };
+    const done = await finishAt(w, T + 6 * 3600000);
+    expect(done.endedAt).toBe(T + 3 * 3600000);
+  });
+  it('terminée tout de suite : l\'heure réelle', async () => {
+    const w = { ...startWorkout(program, program.sessions[0], [], '2026-12-08'), startedAt: T, lastActivityAt: T + 40 * 60000 };
+    const done = await finishAt(w, T + 42 * 60000);
+    expect(done.endedAt).toBe(T + 42 * 60000);
+  });
+});

@@ -88,7 +88,7 @@ export async function render(app) {
       h('div', { class: 'big' }, day.steps != null ? fmt(day.steps) : '—'),
       h('div', { class: 'small muted' }, `/ ${fmt(goal)}`),
       day.steps != null ? progressBar(day.steps, goal) : null,
-      tm ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, `dont ≈ ${fmt(tm)} sur tapis`) : null)));
+      tm ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, `dont ≈ ${fmt(tm)} pendant le cardio`) : null)));
 
   // Cardio de la semaine
   const cardioMin = Math.round(weekCardio.reduce((t, l) => t + durationMin(l.segments), 0));

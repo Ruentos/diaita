@@ -6,7 +6,7 @@ import { deviations } from './meals.js';
 import { durationMin, effectiveDistanceKm, CARDIO_KINDS } from './cardio.js';
 import { bestSet } from './strength.js';
 import { MEASURES } from './body.js';
-import { shortDate } from './dates.js';
+import { shortDate, todayKey } from './dates.js';
 import { fmt, fmtNum, fmtSigned, fmtDuration } from './num.js';
 
 export const SCHEMA_VERSION = 1;
@@ -32,6 +32,8 @@ function validate(input) {
   if (!(dump.schema >= 1 && dump.schema <= SCHEMA_VERSION))
     throw new Error('Sauvegarde faite avec une version plus récente de Diaita : mets l\'app à jour avant d\'importer.');
   if (!dump.data || typeof dump.data !== 'object') throw new Error('Fichier illisible : aucune donnée trouvée.');
+  const missing = STORES.filter(s => !Array.isArray(dump.data[s]));
+  if (missing.length) throw new Error(`Sauvegarde incomplète (il manque : ${missing.join(', ')}) : rien n'a été importé.`);
   for (const [store, rows] of Object.entries(dump.data)) {
     if (!SCHEMA[store]) throw new Error(`Fichier illisible : catégorie inconnue « ${store} ».`);
     if (!Array.isArray(rows)) throw new Error(`Fichier illisible : « ${store} » n'est pas une liste.`);
@@ -124,9 +126,9 @@ export async function claudeSummary(range) {
   p('');
 
   p('## Calories');
-  const agg = aggregate(days.map(d => ({ date: d.date, consumed: d.consumed, spent: d.summary.spent, balance: d.summary.balance, base: d.summary.base })));
+  const agg = aggregate(days.map(d => ({ date: d.date, consumed: d.consumed, spent: d.summary.spent, balance: d.summary.balance, base: d.summary.base })), { today: todayKey() });
   if (agg.daysWithData) {
-    p(`- Moyennes sur ${pl(agg.daysWithData, 'jour')} complet(s) : maintien de base ${fmt(agg.mean.base)} · consommé ${fmt(agg.mean.consumed)} · dépensé ≈ ${fmt(agg.mean.spent)} · bilan ${fmtSigned(agg.mean.balance)} kcal/jour`);
+    p(`- Moyennes sur ${pl(agg.daysWithData, 'jour')} complet(s) (hors aujourd'hui) : maintien de base ${fmt(agg.mean.base)} · consommé ${fmt(agg.mean.consumed)} · dépensé ≈ ${fmt(agg.mean.spent)} · bilan ${fmtSigned(agg.mean.balance)} kcal/jour`);
     p(`- Bilan cumulé ${fmtSigned(agg.sum.balance)} kcal (≈ ${fmtSigned(agg.sum.balance / 7700, 1)} kg en théorie)`);
   } else p('- Pas assez de données (repas notés + pesée)');
   p('');

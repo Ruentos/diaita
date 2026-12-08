@@ -3,7 +3,7 @@ import { card, segmented, header, progressBar, emptyState, field } from '../ui/c
 import { lineChart, barChart } from '../ui/chart.js';
 import { repo } from '../db/repo.js';
 import { getProfile, saveProfile, loadRange, allExercises } from '../state.js';
-import { aggregate, adherence } from '../domain/periods.js';
+import { aggregate, adherence, isCompleteDay } from '../domain/periods.js';
 import { deviations } from '../domain/meals.js';
 import { recordsFor, progression } from '../domain/strength.js';
 import { recalibrate, nextMaintenanceFactor } from '../domain/recalibrate.js';
@@ -42,12 +42,12 @@ export async function render(app, [mode = 'semaine', dateParam]) {
   if (range.from > today) return;
   const days = await loadRange(range.from, upTo);
   const rows = days.map(d => ({ date: d.date, consumed: d.consumed, spent: d.summary.spent, balance: d.summary.balance, base: d.summary.base }));
-  const agg = aggregate(rows);
+  const agg = aggregate(rows, { today });
 
   // Calories
   if (agg.daysWithData) {
     const kgEq = agg.sum.balance / KCAL_PER_KG;
-    app.append(card({ label: `Calories · ${agg.daysWithData} jour${agg.daysWithData > 1 ? 's' : ''} renseigné${agg.daysWithData > 1 ? 's' : ''}` },
+    app.append(card({ label: `Calories · ${agg.daysWithData} jour${agg.daysWithData > 1 ? 's' : ''} complet${agg.daysWithData > 1 ? 's' : ''}` },
       h('div', { class: 'small muted', style: { marginBottom: '6px' } }, 'Moyennes par jour'),
       line('Maintien de base', `${fmt(agg.mean.base)} kcal`),
       line('Consommé', `${fmt(agg.mean.consumed)} kcal`),
@@ -56,13 +56,13 @@ export async function render(app, [mode = 'semaine', dateParam]) {
       h('div', { style: { borderTop: '1px solid var(--line)', margin: '8px 0', paddingTop: '8px' } },
         line('Bilan cumulé', `${fmtSigned(agg.sum.balance)} kcal`),
         h('div', { class: 'small muted' }, `soit environ ${fmtSigned(kgEq, 1)} kg de gras en théorie`)),
-      barChart({ bars: days.map(d => ({
+      barChart({ bars: days.map((d, i) => ({
         label: mode === 'mois' ? (parseKey(d.date).getDate() % 5 === 1 ? String(parseKey(d.date).getDate()) : '') : 'LMMJVSD'[(parseKey(d.date).getDay() + 6) % 7],
-        value: d.consumed > 0 && d.summary.balance != null ? d.summary.balance : 0 })) }),
-      h('div', { class: 'small muted' }, 'Barres vertes : déficit · corail : excédent. Les jours sans repas notés ne comptent pas.')));
+        value: isCompleteDay(rows[i], today) ? rows[i].balance : 0 })) }),
+      h('div', { class: 'small muted' }, 'Barres vertes : déficit · corail : excédent. Ne comptent ni aujourd\'hui (en cours) ni les jours aux repas incomplets.')));
   } else {
     app.append(card({ label: 'Calories' }, h('p', { class: 'muted small', style: { margin: 0 } },
-      'Aucun jour complet sur la période : il faut des repas notés et une pesée pour estimer la dépense.')));
+      'Aucun jour complet sur la période : il faut une journée terminée, ses repas notés et une pesée.')));
   }
 
   // Adhérence
@@ -122,7 +122,7 @@ async function recalibrationCard(app, profile, today) {
   const from = addDays(today, -27);
   const days = await loadRange(from, today);
   const weighIns = (await repo.byDateRange('weighIns', from, today));
-  const res = recalibrate(days.map(d => ({ date: d.date, consumed: d.consumed, spent: d.summary.spent, base: d.summary.base })), weighIns);
+  const res = recalibrate(days.map(d => ({ date: d.date, consumed: d.consumed, spent: d.summary.spent, base: d.summary.base })), weighIns, today);
   if (!res || res.baseFactor == null) return;
   const current = profile.advanced.maintenanceFactor || 1;
   const nextF = nextMaintenanceFactor(current, res.baseFactor);
