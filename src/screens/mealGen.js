@@ -8,7 +8,7 @@ import { generateWeek, fixedMoments, mealTarget, planningTarget, GEN_CATS, DEFAU
 import { numField } from '../ui/components.js';
 import { addDays, eachDay, todayKey, shortDate } from '../domain/dates.js';
 import { fmt, fmtNum } from '../domain/num.js';
-import { pickFood, qtyLabel } from './foodPicker.js';
+import { pickFood, qtyLabel, editQty } from './foodPicker.js';
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -62,10 +62,12 @@ export async function openGenerator({ from, profile }) {
           ? `Estimé : ${fmt(estimate)} kcal = ta dépense moyenne des 14 derniers jours (pas et cardio compris) − ton déficit de ${fmt(profile.deficit || 0)}.`
           : 'Pas encore d’estimation : note tes pas quelques jours, ou tape un objectif.',
           st.target != null && estimate ? [' ', h('button', { class: 'linkbtn', onclick: () => { st.target = null; save(); draw(); } }, 'Reprendre l’estimation')] : null),
+        h('p', { class: 'small muted', style: { marginTop: '12px' } }, 'Touche un aliment pour changer sa quantité (c’est la portion de base ; le féculent et la protéine peuvent aller de ½ à 2 fois selon ton objectif).'),
         GEN_CATS.map(c => h('div', { style: { marginTop: '12px' } },
           h('div', { class: 'lab' }, c.label),
           st.pool.filter(p => p.cat === c.id).map(p => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
-            h('span', { class: 'grow' }, p.name, p.qtyLabel ? h('span', { class: 'muted' }, ` · ${p.qtyLabel}`) : null),
+            h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(p); if (n) { Object.assign(p, { qty: n.qty, kcal: n.kcal, qtyLabel: n.qtyLabel }); save(); draw(); } } },
+              p.name, h('span', { class: 'muted' }, ` · ${p.qtyLabel || 'quantité'} · ${fmt(p.kcal)} kcal`)),
             h('select', { 'aria-label': `Maximum par semaine pour ${p.name}`, style: { width: 'auto', minHeight: '36px', padding: '4px 8px' }, onchange: e => { p.maxWeek = +e.target.value || null; save(); } },
               [0, 1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: (p.maxWeek || 0) === n }, n ? `max ${n}/sem` : 'sans limite'))),
             h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, 'aria-label': `Retirer ${p.name}`, onclick: () => { st.pool.splice(st.pool.indexOf(p), 1); save(); draw(); } }, '×'))),

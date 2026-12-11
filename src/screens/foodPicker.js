@@ -84,29 +84,37 @@ export async function createFood(name = '') {
   return f;
 }
 
-/** Quantité : fraction du paquet, nombre de portions, ou multiplicateur. */
-export async function chooseQty(f) {
-  let qty = 1;
+/** Quantité : fraction du paquet, nombre de portions, ou multiplicateur. qty0 : quantité de départ. */
+export async function chooseQty(f, qty0 = 1, editing = false) {
+  let qty = qty0;
   const res = await openSheet(close => {
     const total = h('div', { class: 'big', style: { marginTop: '12px' } });
     const upd = () => { total.textContent = `${fmt(itemKcal(f, qty))} kcal`; };
     let control;
     if (f.mode === 'pack') {
-      const grams = numField({ value: null, decimals: 0, placeholder: 'g', onChange: v => { if (v > 0) { qty = v / f.netWeightG; upd(); } } });
+      const isFraction = FRACTIONS.some(x => Math.abs(x.value - qty) < 1e-6);
+      const grams = numField({ value: isFraction ? null : Math.round(qty * f.netWeightG), decimals: 0, placeholder: 'g', onChange: v => { if (v > 0) { qty = v / f.netWeightG; upd(); } } });
       control = h('div', {},
         h('div', { class: 'lab' }, 'Quelle part du paquet ?'),
-        chips({ options: FRACTIONS, value: 1, onChange: v => { qty = v; grams.value = ''; upd(); } }),
+        chips({ options: FRACTIONS, value: FRACTIONS.find(x => Math.abs(x.value - qty) < 1e-6)?.value ?? null, onChange: v => { qty = v; grams.value = ''; upd(); } }),
         h('div', { style: { marginTop: '10px' } }, field('Ou en grammes', grams)));
     } else {
       control = field(f.mode === 'portion' ? `Nombre de portions (${f.portionLabel})` : 'Quantité',
-        stepper({ value: 1, step: 0.5, decimals: 1, min: 0.5, onChange: v => { qty = v; upd(); } }));
+        stepper({ value: qty, step: 0.5, decimals: 1, min: 0.5, onChange: v => { qty = v; upd(); } }));
     }
     upd();
     return h('div', {}, h('h2', {}, f.name), h('div', { class: 'small muted' }, foodDesc(f)), h('div', { style: { marginTop: '12px' } }, control), total,
-      h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Ajouter'));
+      h('button', { class: 'btn primary block', onclick: () => close(true) }, editing ? 'Valider' : 'Ajouter'));
   });
   if (!res) return null;
   return { foodId: f.id, name: f.name, qty, kcal: itemKcal(f, qty), qtyLabel: qtyLabel(f, qty) };
+}
+
+/** Change la quantité d’un plat déjà choisi (plan, repas, générateur). Renvoie le plat mis à jour, ou null. */
+export async function editQty(item) {
+  const f = (await repo.get('foods', item.foodId)) || FOODS.find(x => x.id === item.foodId);
+  if (!f) return null;
+  return chooseQty(f, item.qty || 1, true);
 }
 
 export function qtyLabel(f, qty) {

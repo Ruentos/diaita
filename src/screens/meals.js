@@ -7,7 +7,7 @@ import { planKcal, dayConsumed, copyWeek, deviations, STATUSES } from '../domain
 import { todayKey, addDays, weekRange, eachDay, longDate, dayName, shortDate } from '../domain/dates.js';
 import { fmt } from '../domain/num.js';
 import { navigate } from '../router.js';
-import { pickFood } from './foodPicker.js';
+import { pickFood, editQty } from './foodPicker.js';
 import { openGenerator } from './mealGen.js';
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -118,7 +118,7 @@ async function editLog({ date, moment, plan, log }) {
         }[st.status]),
         h('div', { class: 'lab' }, 'Ce que tu as mangé'),
         st.items.length ? st.items.map((i, k) => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
-          h('span', { class: 'grow' }, i.name, i.qtyLabel ? h('span', { class: 'muted' }, ` · ${i.qtyLabel}`) : null),
+          h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(i); if (n) { Object.assign(i, { qty: n.qty, kcal: n.kcal, qtyLabel: n.qtyLabel }); draw(); } } }, i.name, h('span', { class: 'muted' }, ` · ${i.qtyLabel || 'quantité'}`)),
           h('span', { class: 'num' }, fmt(i.kcal)),
           h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, onclick: () => { st.items.splice(k, 1); draw(); } }, '×')))
           : h('div', { class: 'small muted' }, 'rien'),
@@ -185,7 +185,7 @@ async function renderWeek(view, profile, date) {
       const draw = () => fill(wrap,
         h('h2', {}, `${cap(moment)} · ${dayName(d)} ${shortDate(d)}`),
         items.length ? items.map((i, k) => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
-          h('span', { class: 'grow' }, i.name, i.qtyLabel ? h('span', { class: 'muted' }, ` · ${i.qtyLabel}`) : null),
+          h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(i); if (n) { Object.assign(i, { qty: n.qty, kcal: n.kcal, qtyLabel: n.qtyLabel }); draw(); } } }, i.name, h('span', { class: 'muted' }, ` · ${i.qtyLabel || 'quantité'}`)),
           h('span', { class: 'num' }, fmt(i.kcal)),
           h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, onclick: () => { items.splice(k, 1); draw(); } }, '×')))
           : h('p', { class: 'muted' }, 'Rien de prévu pour ce repas.'),

@@ -45,7 +45,9 @@ function attempt({ pool, days, moments, mealKcal = null, seed = 1, relabel = nul
   const rnd = rand(seed);
   let relaxed = 0;
   const count = new Map();
-  const used = p => count.get(p.foodId) ?? 0;
+  // Clé de comptage : le groupe (ex. « viande rouge ») s’il existe, sinon l’aliment.
+  const key = p => p.group || p.foodId;
+  const used = p => count.get(key(p)) ?? 0;
   const last = {};
   const out = [];
 
@@ -73,8 +75,8 @@ function attempt({ pool, days, moments, mealKcal = null, seed = 1, relabel = nul
       const prev = last[moment] || {};
       const pick = cat => choose(pool.filter(p => p.cat === cat), [
         p => used(p) < (p.maxWeek > 0 ? p.maxWeek : Infinity),
-        p => p.foodId !== prev[cat],
-        p => !(today[cat] || []).includes(p.foodId),
+        p => key(p) !== prev[cat],
+        p => !(today[cat] || []).includes(key(p)),
       ]);
       const chosen = { prot: pick('prot'), base: pick('base'), veg: pick('veg') };
       let f = 1, pf = 1;
@@ -109,10 +111,10 @@ function attempt({ pool, days, moments, mealKcal = null, seed = 1, relabel = nul
       if (chosen.fat) items.push(scaled(chosen.fat, 1));
       for (const [cat, p] of Object.entries(chosen)) {
         if (!p) continue;
-        count.set(p.foodId, used(p) + 1);
-        (today[cat] ||= []).push(p.foodId);
+        count.set(key(p), used(p) + 1);
+        (today[cat] ||= []).push(key(p));
       }
-      last[moment] = Object.fromEntries(Object.entries(chosen).map(([c, p]) => [c, p?.foodId]));
+      last[moment] = Object.fromEntries(Object.entries(chosen).map(([c, p]) => [c, p && key(p)]));
       if (items.length) out.push({ date, moment, items });
     }
   }
@@ -151,15 +153,17 @@ export function mealTarget(dayTarget, fixedKcal, nMeals) {
   return Math.round((dayTarget - (fixedKcal || 0)) / nMeals);
 }
 
-const ref = (id, cat, qty = 1, maxWeek = null, label = null) => {
+const ref = (id, cat, qty = 1, maxWeek = null, label = null, group = null) => {
   const f = FOODS.find(x => x.id === 'ref-' + id);
-  return { foodId: f.id, name: f.name, qty, kcal: itemKcal(f, qty), qtyLabel: label || f.portionLabel, cat, maxWeek };
+  return { foodId: f.id, name: f.name, qty, kcal: itemKcal(f, qty), qtyLabel: label || f.portionLabel, cat, maxWeek, ...(group ? { group } : {}) };
 };
 
 /** Ingrédients proposés au départ (modifiables). */
 export const DEFAULT_POOL = [
   ref('poulet', 'prot'),
-  ref('steak', 'prot', 1, 2),
+  ref('bavette', 'prot', 1, 2, null, 'viande rouge'),
+  ref('onglet', 'prot', 1, 2, null, 'viande rouge'),
+  ref('pave-boeuf', 'prot', 1, 2, null, 'viande rouge'),
   ref('thon-huile', 'prot', 1, 3),
   ref('oeuf', 'prot', 3, null, '3 œufs'),
   ref('poulet-tranches', 'prot', 2, 2, '4 tranches (80 g)'),

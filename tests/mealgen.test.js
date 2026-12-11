@@ -144,3 +144,35 @@ describe('objectif pour planifier la semaine', () => {
     expect(planningTarget([day(1600, null), { steps: 5000, cardioLogs: [], workouts: [], summary: { complete: false, target: null } }])).toBeNull();
   });
 });
+
+describe('viandes rouges : une limite commune', () => {
+  it('bavette, onglet et pavé partagent le maximum de 2 par semaine', () => {
+    const pool = [
+      it_('poulet', 'prot', 130), it_('oeuf', 'prot', 225),
+      it_('bavette', 'prot', 210, { maxWeek: 2, group: 'viande rouge' }),
+      it_('onglet', 'prot', 195, { maxWeek: 2, group: 'viande rouge' }),
+      it_('pave', 'prot', 190, { maxWeek: 2, group: 'viande rouge' }),
+      it_('riz', 'base', 260), it_('courgettes', 'veg', 35), it_('carottes', 'veg', 35),
+    ];
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const out = generateWeek({ pool, days: DAYS, moments: MOMENTS, seed });
+      const red = out.flatMap(e => e.items).filter(i => ['bavette', 'onglet', 'pave'].includes(i.foodId));
+      expect(red.length).toBeLessThanOrEqual(2);
+    }
+  });
+});
+
+describe('aliments de départ corrigés', () => {
+  const byName = n => DEFAULT_POOL.find(p => p.name.toLowerCase().includes(n));
+  it('blanc de poulet : 116 g pour 130 kcal', () => {
+    expect(byName('blanc de poulet').kcal).toBe(130);
+    expect(byName('blanc de poulet').qtyLabel).toContain('116 g');
+  });
+  it('viande rouge : bavette, onglet et pavé, pas de steak haché', () => {
+    for (const n of ['bavette', 'onglet', 'pavé']) expect(byName(n)?.group).toBe('viande rouge');
+    expect(byName('steak haché')).toBeUndefined();
+  });
+  it('riz, pâtes, lentilles : le libellé dit cuit et donne le poids cru', () => {
+    for (const n of ['riz', 'pâtes', 'lentilles']) expect(byName(n).qtyLabel).toMatch(/cuit.*cru|cru.*cuit/);
+  });
+});
