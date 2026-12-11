@@ -10,6 +10,7 @@ import * as meals from './screens/meals.js';
 import * as body from './screens/body.js';
 import * as home from './screens/home.js';
 import * as stats from './screens/stats.js';
+import { setupAutoUpdate } from './updater.js';
 
 // Chaque écran exporte render(container, params).
 const screens = {
@@ -64,4 +65,5 @@ onRoute(show);
 refresh();
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js');
+  setupAutoUpdate();
 }
