@@ -4,19 +4,18 @@ import { repo, getMeta, setMeta } from '../db/repo.js';
 import { loadRange } from '../state.js';
 import { FOODS } from '../data/foods.js';
 import { planKcal } from '../domain/meals.js';
-import { generateWeek, fixedMoments, mealTarget, GEN_CATS, DEFAULT_POOL } from '../domain/mealgen.js';
+import { generateWeek, fixedMoments, mealTarget, planningTarget, GEN_CATS, DEFAULT_POOL } from '../domain/mealgen.js';
+import { numField } from '../ui/components.js';
 import { addDays, eachDay, todayKey, shortDate } from '../domain/dates.js';
 import { fmt, fmtNum } from '../domain/num.js';
 import { pickFood, qtyLabel } from './foodPicker.js';
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Objectif moyen des 14 derniers jours complets (null si inconnu). */
+/** Objectif estimé d’après les 14 derniers jours où l’activité a été notée (null si inconnu). */
 async function recentTarget() {
   const t = todayKey();
-  const days = await loadRange(addDays(t, -14), addDays(t, -1));
-  const ts = days.map(d => d.summary.target).filter(v => v > 0);
-  return ts.length ? Math.round(ts.reduce((a, b) => a + b, 0) / ts.length) : null;
+  return planningTarget(await loadRange(addDays(t, -14), addDays(t, -1)));
 }
 
 /**
@@ -29,9 +28,10 @@ export async function openGenerator({ from, profile }) {
   const st = {
     pool: structuredClone(saved.pool?.length ? saved.pool : DEFAULT_POOL),
     moments: (saved.moments || ['déjeuner', 'dîner']).filter(m => profile.moments.includes(m)),
+    target: saved.target ?? null, // objectif choisi à la main (null = estimation)
   };
-  const save = () => setMeta('mealGen', { pool: st.pool, moments: st.moments });
-  const [dayTarget, weekPlans, previousPlans, mine] = await Promise.all([
+  const save = () => setMeta('mealGen', { pool: st.pool, moments: st.moments, target: st.target });
+  const [estimate, weekPlans, previousPlans, mine] = await Promise.all([
     recentTarget(),
     repo.byDateRange('mealPlan', from, addDays(from, 6)),
     repo.byDateRange('mealPlan', addDays(from, -90), addDays(from, -1)),
@@ -52,7 +52,16 @@ export async function openGenerator({ from, profile }) {
           save(); draw();
         } }, cap(m)))),
         fixed.length ? h('p', { class: 'small muted' }, `${fixed.map(cap).join(', ')} : on reprend le dernier que tu as prévu, sur les jours vides.`) : null,
-        h('p', { class: 'small muted' }, dayTarget ? `Objectif ≈ ${fmt(dayTarget)} kcal/jour (moyenne de tes 14 derniers jours).` : 'Objectif inconnu pour l’instant : portions telles quelles.'),
+        h('div', { class: 'lab', style: { marginTop: '12px' } }, 'Objectif du jour (kcal)'),
+        (() => { // pas de redessin pendant la frappe (le clavier se fermerait) : seulement en quittant le champ
+          const tf = numField({ value: st.target ?? estimate, decimals: 0, placeholder: 'ex. 2300', onChange: v => { st.target = v > 0 ? v : null; save(); } });
+          tf.addEventListener('change', draw);
+          return tf;
+        })(),
+        h('p', { class: 'small muted' }, estimate
+          ? `Estimé : ${fmt(estimate)} kcal = ta dépense moyenne des 14 derniers jours (pas et cardio compris) − ton déficit de ${fmt(profile.deficit || 0)}.`
+          : 'Pas encore d’estimation : note tes pas quelques jours, ou tape un objectif.',
+          st.target != null && estimate ? [' ', h('button', { class: 'linkbtn', onclick: () => { st.target = null; save(); draw(); } }, 'Reprendre l’estimation')] : null),
         GEN_CATS.map(c => h('div', { style: { marginTop: '12px' } },
           h('div', { class: 'lab' }, c.label),
           st.pool.filter(p => p.cat === c.id).map(p => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
@@ -86,6 +95,7 @@ export async function openGenerator({ from, profile }) {
     const food = foods.get(p.foodId);
     return food ? qtyLabel(food, p.qty * f) : `${fmtNum(f, 1)} × ${p.qtyLabel}`;
   };
+  const dayTarget = st.target ?? estimate;
   const generated = generateWeek({ pool: st.pool, days, moments: st.moments, mealKcal: mealTarget(dayTarget, fixedKcal, st.moments.length), seed: Date.now() % 100000, relabel });
   if (!generated.length) { toast('Ajoute au moins un ingrédient'); return false; }
 

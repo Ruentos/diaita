@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateWeek, fixedMoments, mealTarget, DEFAULT_POOL } from '../src/domain/mealgen.js';
+import { generateWeek, fixedMoments, mealTarget, planningTarget, DEFAULT_POOL } from '../src/domain/mealgen.js';
 import { FOODS } from '../src/data/foods.js';
 import { eachDay } from '../src/domain/dates.js';
 
@@ -63,6 +63,16 @@ describe('générateur de semaine', () => {
     }
   });
 
+  it('le total du jour tombe près de l’objectif (le soir rattrape le midi)', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const out = gen({ mealKcal: 900, seed });
+      for (const d of DAYS) {
+        const tot = out.filter(e => e.date === d).flatMap(e => e.items).reduce((t, i) => t + i.kcal, 0);
+        expect(Math.abs(tot - 1800)).toBeLessThanOrEqual(60);
+      }
+    }
+  });
+
   it('ajoute le bon gras quand la portion de féculent ne suffit pas', () => {
     const out = gen({ mealKcal: 1100 });
     expect(out.some(e => e.items.some(i => i.foodId === 'avocat'))).toBe(true);
@@ -116,5 +126,21 @@ describe('ingrédients de départ', () => {
   it('reprend ta liste : haricots rouges, coco, courgettes, betterave, carottes râpées, soupe', () => {
     const names = DEFAULT_POOL.map(p => p.name.toLowerCase()).join(' | ');
     for (const w of ['haricots rouges', 'coco', 'courgette', 'betterave', 'carottes râpées', 'soupe', 'ravioli']) expect(names).toContain(w);
+  });
+});
+
+describe('objectif pour planifier la semaine', () => {
+  const day = (target, steps, extra = {}) => ({ steps, cardioLogs: [], workouts: [], summary: { complete: true, target }, ...extra });
+  it('moyenne des jours où l’activité a été notée', () => {
+    expect(planningTarget([day(2400, 11000), day(2600, 9000, { cardioLogs: [{}] })])).toBe(2500);
+  });
+  it('ignore les jours sans pas notés (dépense sous-estimée)', () => {
+    expect(planningTarget([day(2400, 11000), day(1600, null)])).toBe(2400);
+  });
+  it('compte un jour sans pas mais avec cardio', () => {
+    expect(planningTarget([day(2400, 11000), day(2800, null, { cardioLogs: [{}] })])).toBe(2600);
+  });
+  it('aucun jour exploitable : null', () => {
+    expect(planningTarget([day(1600, null), { steps: 5000, cardioLogs: [], workouts: [], summary: { complete: false, target: null } }])).toBeNull();
   });
 });

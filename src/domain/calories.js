@@ -81,7 +81,8 @@ export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], w
     .reduce((t, w) => t + strengthKcal({ minutes: strengthMinutes(w, cardioLogs), kg, met: adv.metStrength ?? 5 }), 0);
   const complete = base != null;
   const spent = complete ? base + sK + cK + wK : null;
-  const target = complete && ok(profile.deficit) ? base - profile.deficit : complete ? base : null;
+  // Cible = dépense réelle du jour (pas, cardio, muscu compris) − déficit voulu.
+  const target = complete ? spent - (ok(profile.deficit) ? +profile.deficit : 0) : null;
   return {
     base, stepsKcal: sK, cardioKcal: cK, strengthKcal: wK, treadmillSteps,
     spent, target, consumed: +consumed || 0,

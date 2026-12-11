@@ -65,8 +65,12 @@ describe('dailySummary', () => {
     expect(s.strengthKcal).toBeCloseTo(320, 1);
     expect(s.stepsKcal).toBe(0);
     expect(s.spent).toBeCloseTo(2746, 0);
-    expect(s.target).toBeCloseTo(1606, 0);
+    expect(s.target).toBeCloseTo(2246, 0); // dépense réelle (cardio et muscu compris) − déficit de 500
     expect(s.balance).toBeCloseTo(1800 - 2746, 0);
+  });
+  it('cible : sans activité notée, dépense au repos − déficit', () => {
+    const s = dailySummary({ profile, kg: 80, date: '2026-12-07', steps: null });
+    expect(s.target).toBeCloseTo(s.base - 500, 0);
   });
   it('le temps de cardio fait pendant la séance n\'est pas compté en muscu', () => {
     const s = dailySummary({

@@ -22,7 +22,7 @@ function rand(seed) {
 }
 
 const MIN_F = 0.5, MAX_F = 2, STEP = 0.5; // demi-portions : lisible à la cuisine
-const clampStep = f => Math.round(Math.min(MAX_F, Math.max(MIN_F, f)) / STEP) * STEP;
+const PROT_F = [1, 1.5, 2];
 
 /**
  * pool : [{ foodId, name, qty, kcal, qtyLabel, cat, maxWeek? }] (kcal pour qty).
@@ -68,6 +68,7 @@ function attempt({ pool, days, moments, mealKcal = null, seed = 1, relabel = nul
 
   for (const date of days) {
     const today = {};
+    let dayGap = 0;
     for (const moment of moments) {
       const prev = last[moment] || {};
       const pick = cat => choose(pool.filter(p => p.cat === cat), [
@@ -76,20 +77,36 @@ function attempt({ pool, days, moments, mealKcal = null, seed = 1, relabel = nul
         p => !(today[cat] || []).includes(p.foodId),
       ]);
       const chosen = { prot: pick('prot'), base: pick('base'), veg: pick('veg') };
-      let f = 1;
-      if (mealKcal && chosen.base) {
-        const rest = (chosen.prot?.kcal || 0) + (chosen.veg?.kcal || 0);
-        f = clampStep((mealKcal - rest) / chosen.base.kcal);
+      let f = 1, pf = 1;
+      if (mealKcal) {
+        // Vise l’objectif du repas, plus ce que les repas précédents du jour ont laissé (ou pris en trop).
+        const goal = mealKcal + dayGap;
+        const fat = pick('fat');
+        // On essaie toutes les combinaisons : féculent ½ à 2 portions, protéine 1 à 2 portions, bon gras ou non.
+        // À écart égal, on garde la plus petite assiette.
+        const veg = chosen.veg?.kcal || 0;
+        let best = { err: Infinity };
+        for (const withFat of fat ? [false, true] : [false]) {
+          for (const pk of chosen.prot ? PROT_F : [1]) {
+            for (let k = MIN_F; k <= MAX_F + 1e-9; k += STEP) {
+              if (!chosen.base && k !== 1) continue;
+              const tot = veg + (chosen.prot ? Math.round(chosen.prot.kcal * pk) : 0)
+                + (chosen.base ? Math.round(chosen.base.kcal * k) : 0) + (withFat ? fat.kcal : 0);
+              const err = Math.abs(goal - tot);
+              if (err < best.err - 1e-9) best = { err, k, pk, withFat, tot };
+            }
+          }
+        }
+        if (chosen.base) f = best.k;
+        pf = best.pk;
+        if (best.withFat) chosen.fat = fat;
+        dayGap = goal - best.tot;
       }
       const items = [];
-      if (chosen.prot) items.push(scaled(chosen.prot, 1));
+      if (chosen.prot) items.push(scaled(chosen.prot, pf));
       if (chosen.base) items.push(scaled(chosen.base, f));
       if (chosen.veg) items.push(scaled(chosen.veg, 1));
-      if (mealKcal) {
-        const total = items.reduce((t, i) => t + i.kcal, 0);
-        const fat = pick('fat');
-        if (fat && mealKcal - total >= fat.kcal * 0.6) { chosen.fat = fat; items.push(scaled(fat, 1)); }
-      }
+      if (chosen.fat) items.push(scaled(chosen.fat, 1));
       for (const [cat, p] of Object.entries(chosen)) {
         if (!p) continue;
         count.set(p.foodId, used(p) + 1);
@@ -116,6 +133,16 @@ export function fixedMoments({ days, moments, weekPlans, previousPlans }) {
     }
   }
   return out;
+}
+
+/**
+ * Objectif quotidien pour planifier : moyenne des cibles des jours où l’activité a été notée
+ * (pas, cardio ou séance faite). Un jour sans rien de noté sous-estime la dépense : ignoré.
+ */
+export function planningTarget(days) {
+  const ok = days.filter(d => d.summary?.complete && d.summary.target > 0
+    && (d.steps != null || d.cardioLogs?.length || d.workouts?.some(w => w.status === 'done')));
+  return ok.length ? Math.round(ok.reduce((t, d) => t + d.summary.target, 0) / ok.length) : null;
 }
 
 /** Calories visées par repas généré. */
