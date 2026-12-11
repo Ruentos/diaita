@@ -1,0 +1,98 @@
+import { h, fill, toast } from '../ui/dom.js';
+import { openSheet, confirmSheet } from '../ui/sheet.js';
+import { repo, getMeta, setMeta } from '../db/repo.js';
+import { loadRange } from '../state.js';
+import { FOODS } from '../data/foods.js';
+import { planKcal } from '../domain/meals.js';
+import { generateWeek, fixedMoments, mealTarget, GEN_CATS, DEFAULT_POOL } from '../domain/mealgen.js';
+import { addDays, eachDay, todayKey, shortDate } from '../domain/dates.js';
+import { fmt, fmtNum } from '../domain/num.js';
+import { pickFood, qtyLabel } from './foodPicker.js';
+
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Objectif moyen des 14 derniers jours complets (null si inconnu). */
+async function recentTarget() {
+  const t = todayKey();
+  const days = await loadRange(addDays(t, -14), addDays(t, -1));
+  const ts = days.map(d => d.summary.target).filter(v => v > 0);
+  return ts.length ? Math.round(ts.reduce((a, b) => a + b, 0) / ts.length) : null;
+}
+
+/**
+ * Feuille « Générer la semaine ». Écrit le plan des repas choisis, recopie les repas fixes
+ * (petit-déj…) sur les jours qui n’en ont pas. Renvoie true si le plan a changé.
+ */
+export async function openGenerator({ from, profile }) {
+  const days = eachDay(from, addDays(from, 6));
+  const saved = (await getMeta('mealGen')) || {};
+  const st = {
+    pool: structuredClone(saved.pool?.length ? saved.pool : DEFAULT_POOL),
+    moments: (saved.moments || ['déjeuner', 'dîner']).filter(m => profile.moments.includes(m)),
+  };
+  const save = () => setMeta('mealGen', { pool: st.pool, moments: st.moments });
+  const [dayTarget, weekPlans, previousPlans, mine] = await Promise.all([
+    recentTarget(),
+    repo.byDateRange('mealPlan', from, addDays(from, 6)),
+    repo.byDateRange('mealPlan', addDays(from, -90), addDays(from, -1)),
+    repo.all('foods'),
+  ]);
+  const foods = new Map([...mine, ...FOODS].map(f => [f.id, f]));
+
+  const res = await openSheet(close => {
+    const wrap = h('div', {});
+    const draw = () => {
+      const fixed = profile.moments.filter(m => !st.moments.includes(m));
+      fill(wrap,
+        h('h2', {}, `Générer la semaine du ${shortDate(from)}`),
+        h('p', { class: 'small muted' }, 'Jamais la même protéine deux jours de suite au même repas, ni midi et soir le même jour. Les portions de féculents s’ajustent à ton objectif.'),
+        h('div', { class: 'lab' }, 'Repas à générer'),
+        h('div', { class: 'chips' }, profile.moments.map(m => h('button', { class: `chip ${st.moments.includes(m) ? 'on' : ''}`, onclick: () => {
+          st.moments = st.moments.includes(m) ? st.moments.filter(x => x !== m) : profile.moments.filter(x => x === m || st.moments.includes(x));
+          save(); draw();
+        } }, cap(m)))),
+        fixed.length ? h('p', { class: 'small muted' }, `${fixed.map(cap).join(', ')} : on reprend le dernier que tu as prévu, sur les jours vides.`) : null,
+        h('p', { class: 'small muted' }, dayTarget ? `Objectif ≈ ${fmt(dayTarget)} kcal/jour (moyenne de tes 14 derniers jours).` : 'Objectif inconnu pour l’instant : portions telles quelles.'),
+        GEN_CATS.map(c => h('div', { style: { marginTop: '12px' } },
+          h('div', { class: 'lab' }, c.label),
+          st.pool.filter(p => p.cat === c.id).map(p => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
+            h('span', { class: 'grow' }, p.name, p.qtyLabel ? h('span', { class: 'muted' }, ` · ${p.qtyLabel}`) : null),
+            h('select', { 'aria-label': `Maximum par semaine pour ${p.name}`, style: { width: 'auto', minHeight: '36px', padding: '4px 8px' }, onchange: e => { p.maxWeek = +e.target.value || null; save(); } },
+              [0, 1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: (p.maxWeek || 0) === n }, n ? `max ${n}/sem` : 'sans limite'))),
+            h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, 'aria-label': `Retirer ${p.name}`, onclick: () => { st.pool.splice(st.pool.indexOf(p), 1); save(); draw(); } }, '×'))),
+          h('button', { class: 'btn small', style: { marginTop: '6px' }, onclick: async () => {
+            const it = await pickFood();
+            if (it) {
+              const f = foods.get(it.foodId) || (await repo.get('foods', it.foodId));
+              if (f) foods.set(f.id, f);
+              st.pool.push({ ...it, cat: c.id, maxWeek: null }); save(); draw();
+            }
+          } }, '+ Ajouter'))),
+        h('button', { class: 'btn primary block', style: { marginTop: '16px' }, disabled: !st.moments.length, onclick: () => close('go') }, 'Générer'),
+        h('button', { class: 'btn ghost block', onclick: () => { st.pool = structuredClone(DEFAULT_POOL); save(); draw(); } }, 'Remettre la liste de départ'));
+    };
+    draw();
+    return wrap;
+  });
+  if (res !== 'go') return false;
+
+  const fixedList = profile.moments.filter(m => !st.moments.includes(m));
+  const toWrite = fixedMoments({ days, moments: fixedList, weekPlans, previousPlans });
+  const fixedKcal = fixedList.reduce((t, m) => {
+    const tpl = [...previousPlans, ...weekPlans].filter(p => p.moment === m && p.items?.length).sort((a, b) => (a.date < b.date ? -1 : 1)).at(-1);
+    return t + planKcal(tpl);
+  }, 0);
+  const relabel = (p, f) => {
+    const food = foods.get(p.foodId);
+    return food ? qtyLabel(food, p.qty * f) : `${fmtNum(f, 1)} × ${p.qtyLabel}`;
+  };
+  const generated = generateWeek({ pool: st.pool, days, moments: st.moments, mealKcal: mealTarget(dayTarget, fixedKcal, st.moments.length), seed: Date.now() % 100000, relabel });
+  if (!generated.length) { toast('Ajoute au moins un ingrédient'); return false; }
+
+  const replaced = weekPlans.filter(p => st.moments.includes(p.moment));
+  if (replaced.length && !(await confirmSheet(`Remplacer ${st.moments.join(' et ')} déjà prévus cette semaine ?`, { ok: 'Remplacer' }))) return false;
+  for (const p of replaced) await repo.del('mealPlan', [p.date, p.moment]);
+  for (const p of [...generated, ...toWrite]) await repo.put('mealPlan', p);
+  toast('Semaine générée');
+  return true;
+}

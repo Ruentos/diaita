@@ -31,6 +31,9 @@ export const FOODS = [
   f('frites', 'Frites', '1 portion moyenne', 400),
   f('quinoa', 'Quinoa cuit', '1 assiette (200 g)', 240),
   f('lentilles', 'Lentilles cuites', '1 assiette (200 g)', 230),
+  f('haricots-rouges', 'Haricots rouges cuits', '1 assiette (200 g)', 230),
+  f('haricots-coco', 'Haricots coco cuits', '1 assiette (200 g)', 220),
+  f('ravioli', 'Ravioli en conserve', '1 assiette (300 g)', 270),
   // Protéines
   f('oeuf', 'Œuf', '1 œuf', 75),
   f('poulet', 'Blanc de poulet', '1 filet (130 g)', 160),
@@ -38,6 +41,8 @@ export const FOODS = [
   f('steak15', 'Steak haché 15 %', '1 steak (100 g)', 210),
   f('saumon', 'Pavé de saumon', '1 pavé (125 g)', 260),
   f('thon', 'Thon en boîte', '1 petite boîte (100 g)', 115),
+  f('thon-huile', 'Thon à l’huile égoutté', '1 petite boîte (100 g)', 195),
+  f('poulet-tranches', 'Blanc de poulet en tranches', '2 tranches (40 g)', 45),
   f('jambon', 'Jambon blanc', '1 tranche', 45),
   f('tofu', 'Tofu', '100 g', 125),
   // Laitages
@@ -50,6 +55,10 @@ export const FOODS = [
   // Légumes et accompagnements
   f('legumes', 'Légumes cuits', '1 assiette', 60),
   f('salade', 'Salade verte', '1 bol', 15),
+  f('courgettes', 'Courgettes cuites', '1 assiette (200 g)', 35),
+  f('carottes-rapees', 'Carottes râpées', '1 portion (100 g)', 35),
+  f('betterave', 'Betterave cuite', '1 portion (100 g)', 45),
+  f('soupe-legumes', 'Soupe de légumes', '1 bol (300 ml)', 90),
   f('avocat', 'Avocat', '½ avocat', 160),
   f('huile', 'Huile d\'olive', '1 cuillère à soupe', 90),
   f('beurre', 'Beurre', '1 noisette (10 g)', 75),

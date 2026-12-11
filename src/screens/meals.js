@@ -8,6 +8,7 @@ import { todayKey, addDays, weekRange, eachDay, longDate, dayName, shortDate } f
 import { fmt } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { pickFood } from './foodPicker.js';
+import { openGenerator } from './mealGen.js';
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const STATUS_BADGE = { conforme: 'ok', remplacé: '', ajouté: '', retiré: '', écart: 'bad' };
@@ -156,6 +157,7 @@ async function renderWeek(view, profile, date) {
       h('b', {}, `Semaine du ${shortDate(from)}`),
       h('button', { class: 'iconbtn', onclick: () => navigate(`repas/semaine/${addDays(from, 7)}`) }, '›')),
     h('div', { class: 'small muted', style: { marginBottom: '8px' } }, `Prévu sur la semaine : ${fmt(weekTotal)} kcal · ${plannedDays ? `moyenne ${fmt(weekTotal / plannedDays)} kcal/jour prévu` : 'rien de prévu'}`),
+    h('button', { class: 'btn primary block', style: { marginBottom: '8px' }, onclick: async () => { if (await openGenerator({ from, profile })) navigate(`repas/semaine/${from}`); } }, 'Générer la semaine'),
     h('div', { class: 'grid2', style: { marginBottom: '12px' } },
       h('button', { class: 'btn small', onclick: copyLastWeek }, 'Recopier la semaine dernière'),
       h('button', { class: 'btn small ghost', onclick: clearWeek }, 'Vider la semaine')));
