@@ -38,3 +38,19 @@ describe('types de cardio proposés', () => {
     expect(cardioChoices('walk_out').map(o => o.value)).toContain('walk_out');
   });
 });
+
+import { HIIT_MET } from '../src/domain/cardio.js';
+describe('HIIT / cross training', () => {
+  it('proposé seulement pour le cardio libre, pas dans les séances types', () => {
+    expect(cardioChoices('incline').map(o => o.value)).not.toContain('hiit');
+    expect(cardioChoices('incline', { free: true }).map(o => o.value)).toEqual(['incline', 'run', 'distance', 'hiit']);
+  });
+  it('trois intensités : légère 4,5, modérée 6, intense 8 MET', () => {
+    expect(HIIT_MET).toEqual({ light: 4.5, moderate: 6, intense: 8 });
+  });
+  it('pas de distance, donc pas de pas estimés, sauf ceux notés pendant la séance', () => {
+    const log = { kind: 'hiit', intensity: 'intense', segments: [{ min: 45 }] };
+    expect(estimatedSteps(log, 180)).toBe(0);
+    expect(estimatedSteps({ ...log, phoneSteps: 1200 }, 180)).toBe(1200);
+  });
+});

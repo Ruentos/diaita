@@ -4,7 +4,7 @@ import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { segmentsEditor } from '../ui/segmentsEditor.js';
 import { repo } from '../db/repo.js';
 import { getProfile, latestWeight, loadDay } from '../state.js';
-import { CARDIO_KINDS, cardioChoices, durationMin, effectiveDistanceKm, paceMinPerKm, estimatedSteps } from '../domain/cardio.js';
+import { CARDIO_KINDS, cardioChoices, durationMin, effectiveDistanceKm, paceMinPerKm, estimatedSteps, HIIT_LEVELS } from '../domain/cardio.js';
 import { cardioKcal, stepsKcal } from '../domain/calories.js';
 import { stepGoal } from '../domain/steps.js';
 import { uid, todayKey, shortDate } from '../domain/dates.js';
@@ -14,7 +14,15 @@ const DEFAULT_SEGMENTS = {
   incline: [{ min: 40, kmh: 5, grade: 12 }],
   run: [{ min: 10, kmh: 7, grade: 0 }, { min: 30, kmh: 8, grade: 0 }],
   distance: [{ min: 60, kmh: 8, grade: 0 }],
+  hiit: [{ min: 45, kmh: 0, grade: 0 }],
 };
+
+const HIIT_HINT = {
+  light: 'Légère : tu peux parler sans peine, beaucoup de pauses.',
+  moderate: 'Modérée : essoufflé mais tu tiens une phrase. Choisis-la en cas de doute.',
+  intense: 'Intense : tu enchaînes sans presque t’arrêter, impossible de parler.',
+};
+const hiitLabel = c => HIIT_LEVELS.find(l => l.value === (c.intensity ?? 'moderate'))?.label ?? '';
 
 /** Ajout (log absent) ou modification d'une sortie cardio libre. Renvoie true si enregistré. */
 export async function openCardioSheet({ date = todayKey(), log = null } = {}) {
@@ -28,6 +36,13 @@ export async function openCardioSheet({ date = todayKey(), log = null } = {}) {
     const wrap = h('div', {});
     const live = h('div', { class: 'card', style: { marginTop: '12px' } });
     const updateLive = () => {
+      if (c.kind === 'hiit') {
+        fill(live,
+          h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Durée'), h('b', {}, fmtDuration(durationMin(c.segments)))),
+          h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Calories'), h('b', {}, fmtKcal(cardioKcal(c, kg), true))),
+          h('div', { class: 'small muted' }, 'Estimation sans montre, ajoutée à ta dépense du jour.'));
+        return;
+      }
       const km = effectiveDistanceKm(c);
       const prev = c.kind === 'distance' ? all.filter(x => x.kind === 'distance' && x.id !== c.id).sort((a, b) => (a.date < b.date ? 1 : -1))[0] : null;
       fill(live,
@@ -48,18 +63,24 @@ export async function openCardioSheet({ date = todayKey(), log = null } = {}) {
         log ? null : h('div', { class: 'card small', style: { margin: '8px 0 12px' } },
           h('div', {}, 'Juste marché ? Pas besoin de cardio : note le total de pas de ton podomètre.'),
           h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: () => close('steps') }, 'Noter mes pas du jour')),
-        chips({ options: cardioChoices(c.kind), value: c.kind, onChange: v => {
+        chips({ options: cardioChoices(c.kind, { free: true }), value: c.kind, onChange: v => {
           c.kind = v; c.indoor = CARDIO_KINDS[v].indoor;
           if (!log) c.segments = structuredClone(lastOfKind(v)?.segments ?? DEFAULT_SEGMENTS[v]);
+          if (v === 'hiit') {
+            c.intensity = c.intensity ?? lastOfKind('hiit')?.intensity ?? 'moderate';
+            c.distanceKmOverride = null;
+            if (log) c.segments = [{ min: durationMin(c.segments) || 45, kmh: 0, grade: 0 }];
+          }
           draw();
         } }),
+        c.kind === 'hiit' ? hiitFields(c, updateLive) : null,
         c.kind === 'run' || c.kind === 'distance'
           ? h('div', { style: { marginTop: '10px' } }, segmented({ options: [{ value: true, label: 'Tapis' }, { value: false, label: 'Dehors' }], value: c.indoor, onChange: v => { c.indoor = v; } }))
           : null,
         c.kind === 'distance' ? h('div', { style: { marginTop: '10px' } }, field('Objectif (km)', numField({ value: c.targetKm, decimals: 2, onChange: v => { c.targetKm = v; updateLive(); } }))) : null,
-        h('div', { class: 'lab', style: { marginTop: '12px' } }, 'Segments : durée, vitesse, pente'),
-        segmentsEditor({ segments: c.segments, kg, onChange: v => { c.segments = v; updateLive(); } }),
-        h('div', { style: { marginTop: '12px' } }, field('Distance réelle (km, facultatif : celle de la machine ou de la montre)',
+        c.kind === 'hiit' ? null : h('div', { class: 'lab', style: { marginTop: '12px' } }, 'Segments : durée, vitesse, pente'),
+        c.kind === 'hiit' ? null : segmentsEditor({ segments: c.segments, kg, onChange: v => { c.segments = v; updateLive(); } }),
+        c.kind === 'hiit' ? null : h('div', { style: { marginTop: '12px' } }, field('Distance réelle (km, facultatif : celle de la machine ou de la montre)',
           numField({ value: c.distanceKmOverride, decimals: 2, onChange: v => { c.distanceKmOverride = v; updateLive(); } }))),
         live,
         h('button', { class: 'btn primary block', onclick: () => close('save') }, 'Enregistrer'),
@@ -81,6 +102,20 @@ export async function openCardioSheet({ date = todayKey(), log = null } = {}) {
     return true;
   }
   return false;
+}
+
+/** Champs d'une séance HIIT / cross training : durée, intensité, pas du téléphone. */
+function hiitFields(c, updateLive) {
+  const hint = h('div', { class: 'small muted', style: { marginTop: '6px' } }, HIIT_HINT[c.intensity ?? 'moderate']);
+  return h('div', { style: { marginTop: '12px' } },
+    field('Durée (minutes)', numField({ value: durationMin(c.segments) || null, decimals: 0, placeholder: '45',
+      onChange: v => { c.segments = [{ min: v || 0, kmh: 0, grade: 0 }]; updateLive(); } })),
+    h('div', { class: 'lab', style: { marginTop: '12px' } }, 'Intensité'),
+    segmented({ options: HIIT_LEVELS, value: c.intensity ?? 'moderate', onChange: v => { c.intensity = v; hint.textContent = HIIT_HINT[v]; updateLive(); } }),
+    hint,
+    h('div', { style: { marginTop: '12px' } }, field('Pas comptés par ton téléphone pendant la séance (facultatif, seulement si tu l’avais sur toi)',
+      numField({ value: c.phoneSteps ?? null, decimals: 0, placeholder: '0', onChange: v => { c.phoneSteps = v; } }))),
+    h('div', { class: 'small muted', style: { marginTop: '4px' } }, 'Ils seront retirés de tes pas du jour pour ne pas compter l’effort deux fois.'));
 }
 
 /** Saisie du total de pas d'un jour. */
@@ -131,7 +166,7 @@ export async function openStepsSheet({ date = todayKey() } = {}) {
 export function cardioRow(c, kg, onOpen) {
   return h('li', { onclick: onOpen },
     h('div', { class: 'grow' }, h('b', {}, CARDIO_KINDS[c.kind]?.label ?? 'Cardio'),
-      h('div', { class: 'small muted' }, `${shortDate(c.date)} · ${fmtDuration(durationMin(c.segments))} · ${fmtNum(effectiveDistanceKm(c), 2)} km`)),
+      h('div', { class: 'small muted' }, `${shortDate(c.date)} · ${fmtDuration(durationMin(c.segments))} · ${c.kind === 'hiit' ? hiitLabel(c) : `${fmtNum(effectiveDistanceKm(c), 2)} km`}`)),
     h('span', { class: 'small muted' }, fmtKcal(cardioKcal(c, kg), true)));
 }
 

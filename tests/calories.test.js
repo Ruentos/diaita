@@ -144,3 +144,25 @@ describe('cardio avec distance réelle', () => {
     expect(s.stepsKcal).toBeGreaterThan(0);
   });
 });
+
+describe('HIIT / cross training (METs, coût net)', () => {
+  const hiit = intensity => ({ kind: 'hiit', intensity, segments: [{ min: 45 }] });
+  it('105 kg, 45 min : (MET − 1) × kg × h', () => {
+    expect(cardioKcal(hiit('intense'), 105)).toBeCloseTo(551.25, 2);
+    expect(cardioKcal(hiit('moderate'), 105)).toBeCloseTo(393.75, 2);
+    expect(cardioKcal(hiit('light'), 105)).toBeCloseTo(275.625, 2);
+  });
+  it('intensité absente = modérée ; poids inconnu = 0', () => {
+    expect(cardioKcal(hiit(undefined), 105)).toBeCloseTo(393.75, 2);
+    expect(cardioKcal(hiit('intense'), null)).toBe(0);
+  });
+  it('entre dans la dépense du jour et retire les pas notés pendant la séance', () => {
+    const profile = { sex: 'h', heightCm: 180, birthYear: 1990 };
+    const base = dailySummary({ profile, kg: 105, date: '2026-12-12', steps: 8000 });
+    const avec = dailySummary({ profile, kg: 105, date: '2026-12-12', steps: 8000,
+      cardioLogs: [{ ...hiit('intense'), phoneSteps: 1000 }] });
+    expect(avec.cardioKcal).toBeCloseTo(551.25, 2);
+    expect(avec.treadmillSteps).toBe(1000);
+    expect(avec.stepsKcal).toBeLessThan(base.stepsKcal);
+  });
+});

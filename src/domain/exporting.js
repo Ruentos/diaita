@@ -115,7 +115,7 @@ export async function claudeSummary(range) {
   const totKm = cardio.reduce((t, c) => t + effectiveDistanceKm(c), 0);
   p(`- Cardio total : ${fmtDuration(totMin)} · ${fmtNum(totKm, 1)} km (objectif ${ad.cardioMin.target} min)`);
   for (const c of [...cardio].sort((a, b) => (a.date < b.date ? -1 : 1)))
-    p(`- ${shortDate(c.date)} · ${CARDIO_KINDS[c.kind]?.label ?? 'Cardio'} ${fmtDuration(durationMin(c.segments))} · ${fmtNum(effectiveDistanceKm(c), 1)} km`);
+    p(`- ${shortDate(c.date)} · ${CARDIO_KINDS[c.kind]?.label ?? 'Cardio'} ${fmtDuration(durationMin(c.segments))}${c.kind === 'hiit' ? '' : ` · ${fmtNum(effectiveDistanceKm(c), 1)} km`}`);
   p('');
 
   p('## Pas');

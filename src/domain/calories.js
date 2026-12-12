@@ -1,4 +1,4 @@
-import { flatten, estimatedSteps, strideM, durationMin, distanceKm } from './cardio.js';
+import { flatten, estimatedSteps, strideM, durationMin, distanceKm, HIIT_MET } from './cardio.js';
 
 const ok = v => v != null && v !== '' && Number.isFinite(+v);
 
@@ -37,6 +37,11 @@ function kcalSegments(log) {
 }
 
 export function cardioKcal(log, kg) {
+  if (log?.kind === 'hiit') {
+    if (!ok(kg)) return 0;
+    const met = HIIT_MET[log.intensity] ?? HIIT_MET.moderate;
+    return (met - 1) * kg * durationMin(log.segments) / 60;
+  }
   return kcalSegments(log).reduce((t, s) => t + segmentKcal(s, kg), 0);
 }
 
