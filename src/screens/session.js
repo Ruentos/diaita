@@ -195,6 +195,20 @@ export async function render(app, [programId, sessionId]) {
   draw();
 }
 
+/** Saisie de la durée réelle d'une séance terminée (minutes). null si annulé. */
+async function editDuration(current) {
+  let v = current;
+  const ok = await openSheet(close => {
+    const input = numField({ value: v, decimals: 0, placeholder: '45', onChange: x => { v = x; } });
+    setTimeout(() => input.focus(), 80);
+    return h('div', {}, h('h2', {}, 'Durée de la séance'),
+      h('p', { class: 'small muted' }, 'Du début de l’échauffement à la dernière série, cardio de la séance compris.'),
+      field('Minutes', input),
+      h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Enregistrer'));
+  });
+  return ok && v > 0 ? Math.min(Math.round(v), 300) : null;
+}
+
 /** #/seance-vue/:id[/fin] : récap prévu vs fait. */
 export async function renderView(app, [id, justFinished]) {
   const w = await repo.get('workouts', id);
@@ -209,8 +223,10 @@ export async function renderView(app, [id, justFinished]) {
   }
 
   app.append(header(justFinished ? 'Séance terminée' : w.sessionName, { back: () => navigate(justFinished ? 'accueil' : 'seances') }));
-  app.append(h('div', { class: 'small muted', style: { marginBottom: '12px' } },
-    `${w.sessionName} · ${longDate(w.date)}${w.status === 'done' ? ' · ' + fmtDuration(workoutMinutes(w)) : ''}`));
+  const subtitle = h('div', { class: 'small muted', style: { marginBottom: '12px' } });
+  const showSubtitle = () => { subtitle.textContent = `${w.sessionName} · ${longDate(w.date)}${w.status === 'done' ? ' · ' + fmtDuration(workoutMinutes(w)) : ''}`; };
+  showSubtitle();
+  app.append(subtitle);
 
   if (w.status === 'skipped') app.append(card({}, h('b', {}, 'Séance sautée.')));
 
@@ -240,8 +256,26 @@ export async function renderView(app, [id, justFinished]) {
       h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Fait'), h('span', {}, `${fmtDuration(durationMin(c.segments))} · ${fmtNum(effectiveDistanceKm(c), 2)} km · ${fmtKcal(cardioKcal(c, kg), true)}`))));
   }
   if (w.status === 'done') {
-    app.append(card({}, h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Muscu'),
-      h('b', {}, fmtKcal(strengthKcal({ minutes: strengthMinutes(w, cardio), kg, met: profile.advanced.metStrength }), true)))));
+    const durTxt = h('b', {}), kcalTxt = h('b', {}), estNote = h('div', { class: 'small muted' });
+    const showDone = () => {
+      durTxt.textContent = `${fmtDuration(workoutMinutes(w))} ›`;
+      kcalTxt.textContent = fmtKcal(strengthKcal({ minutes: strengthMinutes(w, cardio), kg, met: profile.advanced.metStrength }), true);
+      estNote.textContent = w.durationEstimated ? 'Durée estimée d’après tes séries (séance saisie après coup). Touche-la pour mettre la vraie.' : '';
+      showSubtitle();
+    };
+    app.append(card({},
+      h('div', { class: 'row', style: { cursor: 'pointer' }, onclick: async () => {
+        const min = await editDuration(Math.round(workoutMinutes(w)));
+        if (min == null) return;
+        w.endedAt = w.startedAt + min * 60000;
+        delete w.durationEstimated;
+        await repo.put('workouts', w);
+        showDone();
+        toast('Durée enregistrée');
+      } }, h('span', { class: 'muted' }, 'Durée de la séance'), durTxt),
+      estNote,
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Muscu'), kcalTxt)));
+    showDone();
   }
   if (w.note) app.append(card({ label: 'Note' }, w.note));
 

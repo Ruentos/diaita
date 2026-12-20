@@ -32,10 +32,21 @@ export function sessionEndAt(w, now = Date.now()) {
   return Math.max(w.startedAt, Math.min(now, last + GRACE_MS, w.startedAt + MAX_MS));
 }
 
+/** Durée plausible des séries validées (minutes) : ~45 s d'effort + le repos de l'exercice (90 s par défaut). */
+export function setsMinutes(w) {
+  return (w.items || []).reduce((t, it) => t + (it.done || []).filter(s => s.ok).length * (0.75 + (it.restSec || 90) / 60), 0);
+}
+
 /** Enregistre la séance terminée, ses blocs cardio faits, et renvoie records et suggestions. */
 export async function finishWorkout(w) {
   const history = await repo.all('workouts');
   const done = { ...structuredClone(w), status: 'done', endedAt: sessionEndAt(w) };
+  // Séance saisie après coup (tout validé en quelques minutes) : on retient la durée estimée des séries.
+  const est = setsMinutes(done);
+  if ((done.endedAt - done.startedAt) / 60000 < est / 2) {
+    done.endedAt = done.startedAt + Math.round(est * 60000);
+    done.durationEstimated = true;
+  }
   for (const c of done.cardio.filter(c => c.done)) {
     await repo.put('cardio', { id: c.id, date: done.date, workoutId: done.id, kind: c.kind, indoor: c.indoor,
       planned: c.planned, segments: c.segments, distanceKmOverride: c.distanceKmOverride, targetKm: c.targetKm, note: '' });

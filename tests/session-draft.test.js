@@ -87,3 +87,32 @@ describe('durée enregistrée de la séance', () => {
     expect(done.endedAt).toBe(T + 42 * 60000);
   });
 });
+
+import { setsMinutes } from '../src/workouts.js';
+describe('séance saisie après coup', () => {
+  const T = Date.parse('2026-12-20T18:00:00');
+  const item = (n, restSec = null) => ({ name: 'x', restSec, planned: [], done: Array.from({ length: n }, () => ({ kg: 20, reps: 10, ok: true })) });
+  it('durée estimée des séries validées : 45 s + repos (90 s par défaut) par série', () => {
+    expect(setsMinutes({ items: [item(3), item(3), item(4)] })).toBeCloseTo(22.5, 5);
+    expect(setsMinutes({ items: [item(2, 120)] })).toBeCloseTo(5.5, 5);
+    expect(setsMinutes({ items: [{ ...item(3), done: [{ ok: false }, { ok: true }, { ok: false }] }] })).toBeCloseTo(2.25, 5);
+  });
+  it('tout saisi en 1 min : la durée retenue est l\'estimation, signalée comme telle', async () => {
+    const w = { ...startWorkout(program, program.sessions[0], [], '2026-12-20'), startedAt: T, lastActivityAt: T + 60000,
+      items: [item(3), item(3), item(4)] };
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(T + 70000);
+    let done;
+    try { done = (await finishWorkout(w)).workout; } finally { vi.useRealTimers(); }
+    expect(done.endedAt).toBe(T + 22.5 * 60000);
+    expect(done.durationEstimated).toBe(true);
+  });
+  it('une vraie séance plus longue que l\'estimation garde son heure réelle', async () => {
+    const w = { ...startWorkout(program, program.sessions[0], [], '2026-12-20'), startedAt: T, lastActivityAt: T + 40 * 60000,
+      items: [item(3), item(3), item(4)] };
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(T + 42 * 60000);
+    let done;
+    try { done = (await finishWorkout(w)).workout; } finally { vi.useRealTimers(); }
+    expect(done.endedAt).toBe(T + 42 * 60000);
+    expect(done.durationEstimated).toBeUndefined();
+  });
+});
