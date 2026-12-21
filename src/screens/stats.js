@@ -4,7 +4,7 @@ import { lineChart, barChart } from '../ui/chart.js';
 import { repo } from '../db/repo.js';
 import { getProfile, saveProfile, loadRange, allExercises } from '../state.js';
 import { aggregate, adherence, isCompleteDay } from '../domain/periods.js';
-import { deviations } from '../domain/meals.js';
+import { deviations, proteinGoal } from '../domain/meals.js';
 import { recordsFor, progression } from '../domain/strength.js';
 import { recalibrate, nextMaintenanceFactor } from '../domain/recalibrate.js';
 import { todayKey, addDays, weekRange, monthRange, shortDate, parseKey, dayName } from '../domain/dates.js';
@@ -44,6 +44,7 @@ export async function render(app, [mode = 'semaine', dateParam]) {
   const days = await loadRange(range.from, upTo);
   const rows = days.map(d => ({ date: d.date, consumed: d.consumed, spent: d.summary.spent, balance: d.summary.balance, base: d.summary.base }));
   const agg = aggregate(rows, { today });
+  const protDays = days.filter((d, i) => isCompleteDay(rows[i], today));
 
   // Calories
   if (agg.daysWithData) {
@@ -64,6 +65,17 @@ export async function render(app, [mode = 'semaine', dateParam]) {
   } else {
     app.append(card({ label: 'Calories' }, h('p', { class: 'muted small', style: { margin: 0 } },
       'Aucun jour complet sur la période : il faut une journée terminée, ses repas notés et une pesée.')));
+  }
+
+  // Protéines : jours terminés aux repas notés
+  if (protDays.length) {
+    const goal = proteinGoal(profile);
+    const mean = protDays.reduce((t, d) => t + d.protein.grams, 0) / protDays.length;
+    const hit = protDays.filter(d => d.protein.grams >= goal.min).length;
+    app.append(card({ label: 'Protéines' },
+      line('Moyenne', `${fmt(mean)} g/jour`, mean >= goal.min ? 'good' : ''),
+      line('Jours dans l’objectif', `${hit} / ${protDays.length}`),
+      h('div', { class: 'small muted' }, `Objectif ${goal.min}–${goal.max} g par jour. Mêmes jours que le bilan calorique.`)));
   }
 
   // Jour par jour : chaque jour ouvre le détail de sa dépense.

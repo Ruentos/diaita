@@ -3,16 +3,18 @@ import { field, numField, segmented, chips, stepper } from '../ui/components.js'
 import { openSheet } from '../ui/sheet.js';
 import { repo } from '../db/repo.js';
 import { FOODS } from '../data/foods.js';
-import { itemKcal, FRACTIONS } from '../domain/meals.js';
+import { itemKcal, itemProtein, FRACTIONS } from '../domain/meals.js';
 import { uid } from '../domain/dates.js';
 import { fmt, fmtNum } from '../domain/num.js';
 
 const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 export function foodDesc(f) {
-  if (f.mode === 'pack') return `${fmt(f.kcalPer100)} kcal/100 g · ${fmt(f.netWeightG)} g`;
-  if (f.mode === 'portion') return `${f.portionLabel} · ${fmt(f.kcalPerPortion)} kcal`;
-  return `${fmt(f.kcal)} kcal`;
+  const p = itemProtein(f, 1);
+  const prot = p == null ? '' : f.mode === 'pack' ? ` · ${fmtNum(f.protPer100, 1)} g prot./100 g` : ` · ${fmtNum(p, 1)} g prot.`;
+  if (f.mode === 'pack') return `${fmt(f.kcalPer100)} kcal/100 g · ${fmt(f.netWeightG)} g${prot}`;
+  if (f.mode === 'portion') return `${f.portionLabel} · ${fmt(f.kcalPerPortion)} kcal${prot}`;
+  return `${fmt(f.kcal)} kcal${prot}`;
 }
 
 /** Choisit un aliment (bibliothèque perso + aliments courants) et sa quantité. Renvoie un item {foodId, name, qty, kcal}. */
@@ -42,7 +44,7 @@ export async function pickFood() {
 
 /** Création d'un plat ou produit : emballé, en portions, ou estimation libre. */
 export async function createFood(name = '') {
-  const f = { id: uid(), name, mode: 'pack', kcalPer100: null, netWeightG: null, kcalPerPortion: null, portionLabel: '1 portion', kcal: null };
+  const f = { id: uid(), name, mode: 'pack', kcalPer100: null, netWeightG: null, kcalPerPortion: null, portionLabel: '1 portion', kcal: null, protPer100: null, protPerPortion: null, prot: null };
   const ok = await openSheet(close => {
     const wrap = h('div', {});
     const err = h('p', { class: 'warn small' });
@@ -59,12 +61,15 @@ export async function createFood(name = '') {
             h('p', { class: 'small muted' }, 'Recopie les deux chiffres de l\'étiquette, une seule fois.'),
             field('Calories pour 100 g', numField({ value: f.kcalPer100, decimals: 0, onChange: v => (f.kcalPer100 = v) })),
             field('Poids net du paquet (g)', numField({ value: f.netWeightG, decimals: 0, onChange: v => (f.netWeightG = v) })),
+            field('Protéines pour 100 g (facultatif)', numField({ value: f.protPer100, decimals: 1, onChange: v => (f.protPer100 = v) })),
           ] : f.mode === 'portion' ? [
             field('Portion', (() => { const i = h('input', { value: f.portionLabel }); i.oninput = () => (f.portionLabel = i.value); return i; })()),
             field('Calories par portion', numField({ value: f.kcalPerPortion, decimals: 0, onChange: v => (f.kcalPerPortion = v) })),
+            field('Protéines par portion, en g (facultatif)', numField({ value: f.protPerPortion, decimals: 1, onChange: v => (f.protPerPortion = v) })),
           ] : [
             h('p', { class: 'small muted' }, 'Plat maison ou restaurant : une estimation vaut mieux que rien.'),
             field('Calories (estimation)', numField({ value: f.kcal, decimals: 0, onChange: v => (f.kcal = v) })),
+            field('Protéines, en g (facultatif)', numField({ value: f.prot, decimals: 1, onChange: v => (f.prot = v) })),
           ]),
         err,
         h('button', { class: 'btn primary block', onclick: () => {
@@ -89,7 +94,7 @@ export async function chooseQty(f, qty0 = 1, editing = false) {
   let qty = qty0;
   const res = await openSheet(close => {
     const total = h('div', { class: 'big', style: { marginTop: '12px' } });
-    const upd = () => { total.textContent = `${fmt(itemKcal(f, qty))} kcal`; };
+    const upd = () => { const p = itemProtein(f, qty); total.textContent = `${fmt(itemKcal(f, qty))} kcal${p == null ? '' : ` · ${fmt(p)} g prot.`}`; };
     let control;
     if (f.mode === 'pack') {
       const isFraction = FRACTIONS.some(x => Math.abs(x.value - qty) < 1e-6);
@@ -99,8 +104,10 @@ export async function chooseQty(f, qty0 = 1, editing = false) {
         chips({ options: FRACTIONS, value: FRACTIONS.find(x => Math.abs(x.value - qty) < 1e-6)?.value ?? null, onChange: v => { qty = v; grams.value = ''; upd(); } }),
         h('div', { style: { marginTop: '10px' } }, field('Ou en grammes', grams)));
     } else {
-      control = field(f.mode === 'portion' ? `Nombre de portions (${f.portionLabel})` : 'Quantité',
-        stepper({ value: qty, step: 0.5, decimals: 1, min: 0.5, onChange: v => { qty = v; upd(); } }));
+      const pg = portionGrams(f);
+      control = h('div', {}, field(f.mode === 'portion' ? `Nombre de portions (${f.portionLabel})` : 'Quantité',
+        stepper({ value: qty, step: 0.5, decimals: 1, min: 0.5, onChange: v => { qty = v; upd(); } })),
+        pg ? field('Ou en grammes', numField({ value: null, decimals: 0, placeholder: 'g', onChange: v => { if (v > 0) { qty = v / pg; upd(); } } })) : null);
     }
     upd();
     return h('div', {}, h('h2', {}, f.name), h('div', { class: 'small muted' }, foodDesc(f)), h('div', { style: { marginTop: '12px' } }, control), total,
@@ -117,11 +124,21 @@ export async function editQty(item) {
   return chooseQty(f, item.qty || 1, true);
 }
 
+/** Grammes d'une portion quand son libellé les donne : « 1 pot (150 g) » → 150. */
+export function portionGrams(f) {
+  const m = f.mode === 'portion' && /\((\d+)\s*g\b/.exec(f.portionLabel || '');
+  return m ? +m[1] : null;
+}
+
 export function qtyLabel(f, qty) {
   if (f.mode === 'pack') {
     const fr = FRACTIONS.find(x => Math.abs(x.value - qty) < 1e-6);
     return fr ? (fr.value === 1 ? 'tout' : fr.label) : `${fmt(qty * f.netWeightG)} g`;
   }
-  if (f.mode === 'portion') return qty === 1 ? f.portionLabel : `${fmtNum(qty, 1)} × ${f.portionLabel}`;
+  if (f.mode === 'portion') {
+    if (qty === 1) return f.portionLabel;
+    const pg = portionGrams(f);
+    return pg ? `${fmt(qty * pg)} g` : `${fmtNum(qty, 1)} × ${f.portionLabel}`;
+  }
   return qty === 1 ? '' : `× ${fmtNum(qty, 1)}`;
 }

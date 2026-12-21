@@ -41,6 +41,7 @@ h2 { font-size: 18px; margin: 18px 0 10px; }
 .bar { height: 8px; border-radius: 6px; background: var(--line); overflow: hidden; margin-top: 8px; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
 .bar.over > i { background: var(--warn); }
+.bar.reached > i { background: var(--good); }
 
 /* Boutons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap);

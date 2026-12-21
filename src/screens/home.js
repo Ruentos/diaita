@@ -13,6 +13,7 @@ import { fmt, fmtNum, fmtSigned } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { estimateMinutes } from './programs.js';
 import { openCardioSheet, openStepsSheet } from './cardio.js';
+import { proteinBlock, fillMissingProtein } from './protein.js';
 import { openWeighSheet, openMeasuresSheet } from './body.js';
 import { openSpentSheet } from './spent.js';
 
@@ -64,6 +65,7 @@ export async function render(app) {
   }
 
   // Calories
+  const goal = stepGoal(profile.stepsCfg, today);
   const nextMeal = nextMealToValidate(profile.moments, plans, day.mealLogs);
   app.append(card({ label: 'Calories', onclick: () => navigate('repas') },
     h('div', { class: 'row', style: { alignItems: 'baseline' } },
@@ -75,12 +77,13 @@ export async function render(app) {
         h('button', { class: 'linkbtn', onclick: async e => { e.stopPropagation(); if (await openSpentSheet(day, profile)) reload(); } }, `Dépensé ≈ ${fmt(s.spent)} ›`),
         s.consumed > 0 ? [' · bilan ', h('b', { class: s.balance <= 0 ? 'good' : 'acc' }, fmtSigned(s.balance))] : ' · note tes repas pour le bilan')
       : h('div', { class: 'small muted', style: { marginTop: '6px' } }, 'Ajoute une pesée pour estimer ta dépense.'),
+    s.targetFromGoal ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, `Cible calculée sur ton objectif de ${fmt(goal)} pas ; elle s’ajuste quand tu notes tes pas et tes séances.`) : null,
+    proteinBlock(day.protein, profile, { onMissing: async () => { if (await fillMissingProtein(day.mealLogs)) reload(); } }),
     nextMeal ? h('div', { class: 'small acc', style: { marginTop: '8px' } }, `Prochain repas à valider : ${nextMeal} ›`) : null));
 
   // Poids et pas
   const ws = [...weighIns].sort((a, b) => (a.date < b.date ? -1 : 1));
   const lastW = ws.at(-1), prevW = ws.at(-2);
-  const goal = stepGoal(profile.stepsCfg, today);
   const tm = s.treadmillSteps;
   app.append(h('div', { class: 'grid2', style: { marginBottom: '12px' } },
     card({ label: 'Poids', onclick: () => navigate('corps') },

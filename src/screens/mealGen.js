@@ -3,7 +3,7 @@ import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { repo, getMeta, setMeta } from '../db/repo.js';
 import { loadRange } from '../state.js';
 import { FOODS } from '../data/foods.js';
-import { planKcal } from '../domain/meals.js';
+import { planKcal, itemProtein } from '../domain/meals.js';
 import { generateWeek, fixedMoments, mealTarget, planningTarget, GEN_CATS, DEFAULT_POOL } from '../domain/mealgen.js';
 import { numField } from '../ui/components.js';
 import { addDays, eachDay, todayKey, shortDate } from '../domain/dates.js';
@@ -67,7 +67,8 @@ export async function openGenerator({ from, profile }) {
           h('div', { class: 'lab' }, c.label),
           st.pool.filter(p => p.cat === c.id).map(p => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
             h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(p); if (n) { Object.assign(p, { qty: n.qty, kcal: n.kcal, qtyLabel: n.qtyLabel }); save(); draw(); } } },
-              p.name, h('span', { class: 'muted' }, ` · ${p.qtyLabel || 'quantité'} · ${fmt(p.kcal)} kcal`)),
+              p.name, h('span', { class: 'muted' }, ` · ${p.qtyLabel || 'quantité'} · ${fmt(p.kcal)} kcal`,
+                (g => (g ? ` · ${fmt(g)} g prot.` : ''))(foods.get(p.foodId) ? itemProtein(foods.get(p.foodId), p.qty ?? 1) : null))),
             h('select', { 'aria-label': `Maximum par semaine pour ${p.name}`, style: { width: 'auto', minHeight: '36px', padding: '4px 8px' }, onchange: e => { p.maxWeek = +e.target.value || null; save(); } },
               [0, 1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: (p.maxWeek || 0) === n }, n ? `max ${n}/sem` : 'sans limite'))),
             h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, 'aria-label': `Retirer ${p.name}`, onclick: () => { st.pool.splice(st.pool.indexOf(p), 1); save(); draw(); } }, '×'))),

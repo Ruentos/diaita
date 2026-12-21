@@ -20,6 +20,31 @@ export function itemKcal(food, qty = 1) {
   return Math.round(num(food.kcal) * q);
 }
 
+const has = v => v !== '' && v != null && Number.isFinite(+v);
+
+/** Protéines (g) d'un aliment pour une quantité. null si l'aliment ne les indique pas. */
+export function itemProtein(food, qty = 1) {
+  const q = num(qty);
+  if (food.mode === 'pack') return has(food.protPer100) ? +food.protPer100 * num(food.netWeightG) / 100 * q : null;
+  if (food.mode === 'portion') return has(food.protPerPortion) ? +food.protPerPortion * q : null;
+  return has(food.prot) ? +food.prot * q : null;
+}
+
+/** Protéines du jour. foods : Map id → aliment (perso + courants). unknown : plats dont on ignore les protéines. */
+export function dayProtein(mealLogs, foods) {
+  let grams = 0, unknown = 0;
+  for (const l of mealLogs) for (const i of l.items || []) {
+    const f = i.foodId != null ? foods.get(i.foodId) : null;
+    const g = f ? itemProtein(f, i.qty ?? 1) : null;
+    if (g == null) unknown++; else grams += g;
+  }
+  return { grams, unknown };
+}
+
+export const DEFAULT_PROTEIN = { min: 100, max: 140 };
+export const proteinGoal = profile => ({ ...DEFAULT_PROTEIN, ...profile?.protein });
+export const proteinStatus = (g, goal) => (g < goal.min ? 'low' : g > goal.max ? 'high' : 'ok');
+
 export const planKcal = entry => (entry?.items || []).reduce((t, i) => t + num(i.kcal), 0);
 
 /** Consommé du jour : somme des plats réellement mangés (un repas retiré ne garde que ce qui a été mangé). */

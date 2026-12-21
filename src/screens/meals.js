@@ -3,10 +3,11 @@ import { card, segmented, header, progressBar } from '../ui/components.js';
 import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { repo } from '../db/repo.js';
 import { getProfile, loadDay } from '../state.js';
-import { planKcal, dayConsumed, copyWeek, deviations, STATUSES } from '../domain/meals.js';
+import { planKcal, dayConsumed, copyWeek, deviations, STATUSES, proteinGoal } from '../domain/meals.js';
 import { todayKey, addDays, weekRange, eachDay, longDate, dayName, shortDate } from '../domain/dates.js';
 import { fmt } from '../domain/num.js';
 import { navigate } from '../router.js';
+import { proteinBlock, fillMissingProtein, foodIndex, mealProtein } from './protein.js';
 import { pickFood, editQty } from './foodPicker.js';
 import { openGenerator } from './mealGen.js';
 
@@ -35,6 +36,7 @@ async function renderDayView(view, profile, date) {
   const week = weekRange(date);
   const weekLogs = await repo.byDateRange('mealLog', week.from, week.to);
   const dev = deviations(weekLogs);
+  const foods = await foodIndex();
 
   view.append(
     h('div', { class: 'row', style: { alignItems: 'center', marginBottom: '10px' } },
@@ -44,16 +46,17 @@ async function renderDayView(view, profile, date) {
     card({ label: 'Consommé' },
       h('div', { class: 'row' }, h('div', { class: 'big' }, fmt(consumed)), h('span', { class: 'muted' }, target ? `/ ${fmt(target)} kcal` : 'kcal')),
       target ? progressBar(consumed, target) : null,
+      proteinBlock(day.protein, profile, { onMissing: async () => { if (await fillMissingProtein(logs)) navigate(`repas/jour/${date}`); } }),
       h('div', { class: 'small muted', style: { marginTop: '6px' } },
         `Cette semaine : ${dev.ecarts} écart${dev.ecarts > 1 ? 's' : ''} · ${dev.ajouts} ajout${dev.ajouts > 1 ? 's' : ''} · ${dev.retraits} retiré${dev.retraits > 1 ? 's' : ''} · ${dev.remplacements} remplacé${dev.remplacements > 1 ? 's' : ''}`)));
 
   for (const moment of profile.moments) {
     const plan = plans.find(p => p.moment === moment);
     const log = logs.find(l => l.moment === moment);
-    view.append(mealCard({ date, moment, plan, log }));
+    view.append(mealCard({ date, moment, plan, log, foods }));
   }
   const extras = logs.filter(l => !profile.moments.includes(l.moment));
-  for (const log of extras) view.append(mealCard({ date, moment: log.moment, plan: null, log }));
+  for (const log of extras) view.append(mealCard({ date, moment: log.moment, plan: null, log, foods }));
 }
 
 function itemsList(items) {
@@ -61,15 +64,15 @@ function itemsList(items) {
   return items.map(i => h('div', { class: 'meal-item' }, h('span', {}, i.name, i.qtyLabel ? h('span', { class: 'muted' }, ` · ${i.qtyLabel}`) : null), h('span', { class: 'num muted' }, fmt(i.kcal))));
 }
 
-function mealCard({ date, moment, plan, log }) {
+function mealCard({ date, moment, plan, log, foods }) {
   const refresh = () => navigate(`repas/jour/${date}`);
   const title = h('div', { class: 'row' }, h('b', {}, cap(moment)),
-    log ? h('span', { class: `badge ${STATUS_BADGE[log.status] ?? ''}` }, STATUSES[log.status]) : plan?.items?.length ? h('span', { class: 'small muted' }, `prévu ${fmt(planKcal(plan))} kcal`) : null);
+    log ? h('span', { class: `badge ${STATUS_BADGE[log.status] ?? ''}` }, STATUSES[log.status]) : plan?.items?.length ? h('span', { class: 'small muted' }, `prévu ${fmt(planKcal(plan))} kcal · ${fmt(mealProtein(plan.items, foods))} g prot.`) : null);
 
   if (log) {
     return card({}, title, itemsList(log.items),
       log.note ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, '« ' + log.note + ' »') : null,
-      h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'num' }, `${fmt(planKcal(log))} kcal`),
+      h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'num' }, `${fmt(planKcal(log))} kcal · ${fmt(mealProtein(log.items, foods))} g prot.`),
         h('button', { class: 'btn small ghost', onclick: async () => { if (await editLog({ date, moment, plan, log })) refresh(); } }, 'Modifier')));
   }
   if (plan?.items?.length) {
@@ -145,8 +148,9 @@ async function editLog({ date, moment, plan, log }) {
 /* ---------- Plan de la semaine ---------- */
 async function renderWeek(view, profile, date) {
   const { from, to } = weekRange(date);
-  const plans = await repo.byDateRange('mealPlan', from, to);
+  const [plans, foods] = await Promise.all([repo.byDateRange('mealPlan', from, to), foodIndex()]);
   const days = eachDay(from, to);
+  const pMin = proteinGoal(profile).min;
   const today = todayKey();
   const weekTotal = plans.reduce((t, p) => t + planKcal(p), 0);
   const plannedDays = new Set(plans.filter(p => planKcal(p) > 0).map(p => p.date)).size;
@@ -167,7 +171,8 @@ async function renderWeek(view, profile, date) {
     const dayPlans = plans.filter(p => p.date === d);
     strip.append(h('div', { class: 'card day', id: `day-${d}` },
       h('div', { class: 'row' }, h('b', {}, `${cap(dayName(d))} ${shortDate(d)}`),
-        h('span', { class: 'small muted num' }, `${fmt(dayPlans.reduce((t, p) => t + planKcal(p), 0))} kcal`)),
+        h('span', { class: 'small muted num' }, `${fmt(dayPlans.reduce((t, p) => t + planKcal(p), 0))} kcal · `,
+          (g => h('span', { class: dayPlans.length && g >= pMin ? 'good' : '' }, `${fmt(g)} g prot.`))(dayPlans.reduce((t, p) => t + mealProtein(p.items, foods), 0)))),
       profile.moments.map(m => {
         const p = dayPlans.find(x => x.moment === m);
         return h('div', { style: { borderTop: '1px solid var(--line)', marginTop: '8px', paddingTop: '8px' }, onclick: () => editPlan(d, m, p) },

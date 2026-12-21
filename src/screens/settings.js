@@ -45,6 +45,9 @@ export async function render(app) {
 
     h('h2', {}, 'Objectifs'),
     field('Déficit visé (kcal/jour)', numField({ value: p.deficit, decimals: 0, onChange: v => save({ deficit: v ?? 0 }) })),
+    h('div', { class: 'grid2' },
+      field('Protéines min. (g/jour)', numField({ value: p.protein.min, decimals: 0, onChange: v => v > 0 && save({ protein: { ...p.protein, min: (p.protein.min = v) } }) })),
+      field('Protéines max. (g/jour)', numField({ value: p.protein.max, decimals: 0, onChange: v => v > 0 && save({ protein: { ...p.protein, max: (p.protein.max = v) } }) }))),
     field('Séances de muscu par semaine', numField({ value: p.sessionsPerWeek, decimals: 0, onChange: v => save({ sessionsPerWeek: v ?? 0 }) })),
     field('Cardio par semaine (minutes)', numField({ value: p.cardioMinPerWeek, decimals: 0, onChange: v => save({ cardioMinPerWeek: v ?? 0 }) })),
     field('Repos entre séries (secondes)', numField({ value: p.restSecDefault, decimals: 0, onChange: v => v && save({ restSecDefault: v }) })),
