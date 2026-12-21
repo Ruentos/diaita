@@ -87,7 +87,7 @@ export async function claudeSummary(range) {
   const cardio = all('cardioLogs');
   const mealLogs = all('mealLogs');
   const steps = days.filter(d => d.steps != null).map(d => ({ date: d.date, count: d.steps }));
-  const ad = adherence({ range, profile: profile || {}, workouts, cardioLogs: cardio, steps, stepCfg: profile?.stepsCfg, mealLogs });
+  const ad = adherence({ range, profile: profile || {}, workouts, cardioLogs: cardio, steps, mealLogs });
   const out = [];
   const p = (...l) => out.push(...l);
 
@@ -120,7 +120,7 @@ export async function claudeSummary(range) {
 
   p('## Pas');
   if (steps.length) {
-    p(`- Moyenne ${fmt(steps.reduce((t, s) => t + s.count, 0) / steps.length)} pas/jour sur ${pl(steps.length, 'jour')} noté(s) · objectif atteint ${pl(ad.stepsDaysHit, 'jour')}`);
+    p(`- Moyenne ${fmt(steps.reduce((t, s) => t + s.count, 0) / steps.length)} pas/jour sur ${pl(steps.length, 'jour')} noté(s)`);
     p(`- Détail : ${steps.map(s => `${shortDate(s.date)} ${fmt(s.count)}`).join(' · ')}`);
   } else p('- Aucun jour noté');
   p('');

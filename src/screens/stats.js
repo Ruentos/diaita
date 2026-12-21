@@ -98,14 +98,14 @@ export async function render(app, [mode = 'semaine', dateParam]) {
   const steps = days.filter(d => d.steps != null).map(d => ({ date: d.date, count: d.steps }));
   const mealLogs = all('mealLogs');
   // Objectifs au prorata des jours écoulés : un mois en cours n'est pas jugé sur 31 jours.
-  const ad = adherence({ range: { from: range.from, to: upTo }, profile, workouts: all('workouts'), cardioLogs: all('cardioLogs'), steps, stepCfg: profile.stepsCfg, mealLogs });
+  const ad = adherence({ range: { from: range.from, to: upTo }, profile, workouts: all('workouts'), cardioLogs: all('cardioLogs'), steps, mealLogs });
   const dev = deviations(mealLogs);
   app.append(card({ label: 'Régularité' },
     line('Séances', `${ad.sessions.done} / ${ad.sessions.target}${ad.sessions.skipped ? ` · ${ad.sessions.skipped} sautée${ad.sessions.skipped > 1 ? 's' : ''}` : ''}`),
     progressBar(ad.sessions.done, ad.sessions.target),
     line('Cardio', `${ad.cardioMin.done} / ${ad.cardioMin.target} min`),
     progressBar(ad.cardioMin.done, ad.cardioMin.target),
-    line('Objectif de pas atteint', `${ad.stepsDaysHit} jour${ad.stepsDaysHit > 1 ? 's' : ''} sur ${ad.stepsDaysLogged} noté${ad.stepsDaysLogged > 1 ? 's' : ''}`),
+    line('Pas', ad.stepsAvg == null ? '—' : `${fmt(ad.stepsAvg)} par jour · ${ad.stepsDaysLogged} jour${ad.stepsDaysLogged > 1 ? 's' : ''} noté${ad.stepsDaysLogged > 1 ? 's' : ''}`),
     line('Repas comme prévu', ad.mealsConformRate == null ? '—' : `${Math.round(ad.mealsConformRate * 100)} %`),
     line('Écarts · ajouts · retraits · remplacements', `${dev.ecarts} · ${dev.ajouts} · ${dev.retraits} · ${dev.remplacements}`)));
 

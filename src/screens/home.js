@@ -3,7 +3,6 @@ import { card, progressBar } from '../ui/components.js';
 import { repo, getMeta } from '../db/repo.js';
 import { getProfile, getActiveProgram, loadDay } from '../state.js';
 import { nextSession } from '../domain/rotation.js';
-import { stepGoal } from '../domain/steps.js';
 import { weighInDue, measuresDue } from '../domain/body.js';
 import { adherence } from '../domain/periods.js';
 import { nextMealToValidate } from '../domain/meals.js';
@@ -65,7 +64,6 @@ export async function render(app) {
   }
 
   // Calories
-  const goal = stepGoal(profile.stepsCfg, today);
   const nextMeal = nextMealToValidate(profile.moments, plans, day.mealLogs);
   app.append(card({ label: 'Calories', onclick: () => navigate('repas') },
     h('div', { class: 'row', style: { alignItems: 'baseline' } },
@@ -77,7 +75,7 @@ export async function render(app) {
         h('button', { class: 'linkbtn', onclick: async e => { e.stopPropagation(); if (await openSpentSheet(day, profile)) reload(); } }, `Dépensé ≈ ${fmt(s.spent)} ›`),
         s.consumed > 0 ? [' · bilan ', h('b', { class: s.balance <= 0 ? 'good' : 'acc' }, fmtSigned(s.balance))] : ' · note tes repas pour le bilan')
       : h('div', { class: 'small muted', style: { marginTop: '6px' } }, 'Ajoute une pesée pour estimer ta dépense.'),
-    s.targetFromGoal ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, `Cible calculée sur ton objectif de ${fmt(goal)} pas ; elle s’ajuste quand tu notes tes pas et tes séances.`) : null,
+    s.complete && day.steps == null && !s.cardioKcal && !s.strengthKcal ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, 'Rien de noté aujourd’hui pour l’instant : la cible monte quand tu ajoutes tes pas et tes séances.') : null,
     proteinBlock(day.protein, profile, { onMissing: async () => { if (await fillMissingProtein(day.mealLogs)) reload(); } }),
     nextMeal ? h('div', { class: 'small acc', style: { marginTop: '8px' } }, `Prochain repas à valider : ${nextMeal} ›`) : null));
 
@@ -91,8 +89,6 @@ export async function render(app) {
       h('div', { class: 'small muted' }, lastW && prevW ? `${fmtSigned(lastW.kg - prevW.kg, 1)} kg` : lastW ? `le ${shortDate(lastW.date)}` : 'pas de pesée')),
     card({ label: 'Pas', onclick: async () => { if (await openStepsSheet({ date: today })) reload(); } },
       day.steps != null ? h('div', { class: 'big' }, fmt(day.steps)) : h('button', { class: 'btn small primary', style: { margin: '2px 0 6px' } }, 'Noter mes pas'),
-      h('div', { class: 'small muted' }, `/ ${fmt(goal)}`),
-      day.steps != null ? progressBar(day.steps, goal) : null,
       tm ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, `dont ≈ ${fmt(tm)} en séance de cardio`) : null)));
 
   // Cardio de la semaine

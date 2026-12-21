@@ -1,22 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { stepGoal } from '../src/domain/steps.js';
 import { weighInDue, measuresDue, bodyInsight } from '../src/domain/body.js';
 import { recalibrate } from '../src/domain/recalibrate.js';
 import { addDays } from '../src/domain/dates.js';
-
-describe('objectif de pas', () => {
-  const cfg = { start: 10000, target: 15000, step: 1000, everyWeeks: 2, startDate: '2026-12-07', heldAt: null };
-  it('monte de 1 000 toutes les deux semaines', () => {
-    expect(stepGoal(cfg, '2026-12-07')).toBe(10000);
-    expect(stepGoal(cfg, '2026-12-20')).toBe(10000);
-    expect(stepGoal(cfg, '2026-12-21')).toBe(11000);
-  });
-  it('plafonne à la cible', () => { expect(stepGoal(cfg, '2027-06-01')).toBe(15000); });
-  it('reste au palier quand on le garde', () => {
-    expect(stepGoal({ ...cfg, heldAt: '2026-12-21' }, '2027-02-01')).toBe(11000);
-  });
-  it('avant la date de départ : valeur de départ', () => { expect(stepGoal(cfg, '2026-11-01')).toBe(10000); });
-});
 
 describe('pesée et mensurations', () => {
   const profile = { weighDay: 1 }; // lundi

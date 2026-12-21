@@ -6,7 +6,6 @@ import { repo } from '../db/repo.js';
 import { getProfile, latestWeight, loadDay } from '../state.js';
 import { CARDIO_KINDS, cardioChoices, durationMin, effectiveDistanceKm, paceMinPerKm, estimatedSteps, HIIT_LEVELS } from '../domain/cardio.js';
 import { cardioKcal, stepsKcal } from '../domain/calories.js';
-import { stepGoal } from '../domain/steps.js';
 import { uid, todayKey, shortDate } from '../domain/dates.js';
 import { fmt, fmtNum, fmtKcal, fmtPace, fmtDuration } from '../domain/num.js';
 
@@ -129,10 +128,8 @@ export async function openStepsSheet({ date = todayKey() } = {}) {
     const info = h('div', { class: 'card', style: { marginTop: '12px' } });
     const updateInfo = async () => {
       const day = await loadDay(d);
-      const goal = stepGoal(profile.stepsCfg, d);
       const tm = day.summary.treadmillSteps;
       fill(info,
-        h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Objectif du jour'), h('b', {}, fmt(goal))),
         tm ? h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Pas des séances de cardio (retirés)'), h('span', {}, '− ' + fmt(tm))) : null,
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Calories des pas'),
           h('b', {}, fmtKcal(stepsKcal({ steps: count, treadmillSteps: tm, kg: day.kg, heightCm: profile.heightCm,

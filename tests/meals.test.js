@@ -60,12 +60,13 @@ describe('périodes', () => {
       workouts: [1, 2, 3].map(i => ({ date: `2026-12-0${i + 6}`, status: 'done' })).concat([{ date: '2026-12-10', status: 'skipped' }]),
       cardioLogs: [{ date: '2026-12-08', segments: [{ min: 40, kmh: 5, grade: 12 }] }],
       steps: [{ date: '2026-12-07', count: 11000 }, { date: '2026-12-08', count: 8000 }],
-      stepCfg: { start: 10000, target: 15000, step: 1000, everyWeeks: 2, startDate: '2026-12-07' },
       mealLogs: [{ status: 'conforme' }, { status: 'écart' }],
     });
     expect(r.sessions).toEqual({ done: 3, target: 4, skipped: 1 });
     expect(r.cardioMin).toEqual({ done: 40, target: 150 });
-    expect(r.stepsDaysHit).toBe(1);
+    expect(r.stepsDaysHit).toBeUndefined(); // pas d'objectif de pas : on suit, on ne juge pas
+    expect(r.stepsAvg).toBe(9500);
+    expect(r.stepsDaysLogged).toBe(2);
     expect(r.mealsConformRate).toBe(0.5);
   });
 });

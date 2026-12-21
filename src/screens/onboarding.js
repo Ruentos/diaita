@@ -12,8 +12,7 @@ export const WEEKDAYS = [
 ];
 
 export async function render(app) {
-  const d = { sex: 'h', birthYear: null, heightCm: null, kg: null, deficit: 500, sessionsPerWeek: 4, cardioMinPerWeek: 150, weighDay: 1,
-    steps: { start: 10000, target: 15000, step: 1000, everyWeeks: 2 } };
+  const d = { sex: 'h', birthYear: null, heightCm: null, kg: null, deficit: 500, sessionsPerWeek: 4, cardioMinPerWeek: 150, weighDay: 1 };
   let step = 0;
 
   const screens = [
@@ -32,14 +31,6 @@ export async function render(app) {
       field('Séances de muscu par semaine', numField({ value: d.sessionsPerWeek, decimals: 0, onChange: v => (d.sessionsPerWeek = v ?? 0) })),
       field('Cardio par semaine (minutes)', numField({ value: d.cardioMinPerWeek, decimals: 0, onChange: v => (d.cardioMinPerWeek = v ?? 0) })),
       field('Jour de pesée', chips({ options: WEEKDAYS, value: d.weighDay, onChange: v => (d.weighDay = v) })),
-    ],
-    () => [
-      h('h1', {}, 'Tes pas'),
-      h('p', { class: 'muted' }, 'L\'objectif monte petit à petit jusqu\'à ta cible.'),
-      field('Objectif de départ', numField({ value: d.steps.start, decimals: 0, onChange: v => (d.steps.start = v ?? 10000) })),
-      field('Cible finale', numField({ value: d.steps.target, decimals: 0, onChange: v => (d.steps.target = v ?? 15000) })),
-      field('Palier', numField({ value: d.steps.step, decimals: 0, onChange: v => (d.steps.step = v ?? 1000) })),
-      field('Toutes les (semaines)', numField({ value: d.steps.everyWeeks, decimals: 0, onChange: v => (d.steps.everyWeeks = v ?? 2) })),
     ],
   ];
 
@@ -65,7 +56,6 @@ export async function render(app) {
     await saveProfile({
       sex: d.sex, birthYear: d.birthYear, heightCm: d.heightCm, deficit: d.deficit,
       sessionsPerWeek: d.sessionsPerWeek, cardioMinPerWeek: d.cardioMinPerWeek, weighDay: d.weighDay,
-      stepsCfg: { ...d.steps, startDate: today, heldAt: null },
     });
     await requestPersist();
     navigate('accueil');

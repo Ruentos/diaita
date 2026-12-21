@@ -1,11 +1,9 @@
 import { repo, getMeta, setMeta } from './db/repo.js';
 import { DEFAULT_MOMENTS, DEFAULT_PROTEIN } from './domain/meals.js';
-import { DEFAULT_STEPS, stepGoal } from './domain/steps.js';
 
 export const DEFAULT_PROFILE = {
   sex: null, birthYear: null, heightCm: null,
   deficit: 500, sessionsPerWeek: 4, cardioMinPerWeek: 150, restSecDefault: 90, weighDay: 1,
-  stepsCfg: { ...DEFAULT_STEPS },
   moments: DEFAULT_MOMENTS,
   protein: { ...DEFAULT_PROTEIN },
   advanced: { metStrength: 5, strideFactor: 0.415, maintenanceFactor: 1 },
@@ -16,7 +14,6 @@ export async function getProfile() {
   if (!p) return null;
   return {
     ...DEFAULT_PROFILE, ...p,
-    stepsCfg: { ...DEFAULT_PROFILE.stepsCfg, ...p.stepsCfg },
     protein: { ...DEFAULT_PROFILE.protein, ...p.protein },
     advanced: (({ stepsBaseline, ...a }) => a)({ ...DEFAULT_PROFILE.advanced, ...p.advanced }), // ancien seuil de pas retiré
     moments: p.moments?.length ? p.moments : DEFAULT_MOMENTS,
@@ -57,10 +54,10 @@ export async function allExercises() {
 import { dailySummary } from './domain/calories.js';
 import { FOODS } from './data/foods.js';
 import { dayConsumed, dayProtein } from './domain/meals.js';
-import { eachDay, todayKey } from './domain/dates.js';
+import { eachDay } from './domain/dates.js';
 
 /** Toutes les données utiles de chaque jour de from à to, avec le bilan calorique. */
-export async function loadRange(from, to, { today = todayKey() } = {}) {
+export async function loadRange(from, to) {
   const profile = (await getProfile()) || DEFAULT_PROFILE;
   const [weighIns, steps, cardio, workouts, mealLogs, myFoods] = await Promise.all([
     repo.byDateRange('weighIns', '0000-01-01', '9999-12-31'),
@@ -81,11 +78,10 @@ export async function loadRange(from, to, { today = todayKey() } = {}) {
     const dayMeals = by(mealLogs, date);
     const stepRow = steps.find(s => s.date === date);
     const consumed = dayConsumed(dayMeals);
-    const goal = date === today ? stepGoal(profile.stepsCfg, date) : null;
     return {
       date, profile, kg: kgNow, steps: stepRow?.count ?? null,
       cardioLogs: dayCardio, workouts: dayWorkouts, mealLogs: dayMeals, consumed, protein: dayProtein(dayMeals, foods),
-      summary: dailySummary({ profile, kg: kgNow, date, steps: stepRow?.count ?? null, stepGoal: goal, cardioLogs: dayCardio, workouts: dayWorkouts, consumed }),
+      summary: dailySummary({ profile, kg: kgNow, date, steps: stepRow?.count ?? null, cardioLogs: dayCardio, workouts: dayWorkouts, consumed }),
     };
   });
 }

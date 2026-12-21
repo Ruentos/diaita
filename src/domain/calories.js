@@ -72,7 +72,7 @@ export function strengthMinutes(w, cardioLogs = []) {
  * Bilan calorique d'une journée. Les valeurs inconnues valent null, jamais NaN.
  * cardioLogs : tous les cardios du jour (libres et dans une séance).
  */
-export function dailySummary({ profile = {}, kg, date, steps, stepGoal = null, cardioLogs = [], workouts = [], consumed = 0 }) {
+export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], workouts = [], consumed = 0 }) {
   const adv = profile.advanced || {};
   const age = ok(profile.birthYear) && date ? +date.slice(0, 4) - profile.birthYear : null;
   const base = baseMaintenance({ sex: profile.sex, kg, heightCm: profile.heightCm, age, maintenanceFactor: adv.maintenanceFactor });
@@ -87,14 +87,11 @@ export function dailySummary({ profile = {}, kg, date, steps, stepGoal = null, c
   const complete = base != null;
   const spent = complete ? base + sK + cK + wK : null;
   // Cible = dépense réelle du jour (pas, cardio, muscu compris) − déficit voulu.
-  // Aujourd'hui, tant que les pas notés sont sous l'objectif, la cible compte l'objectif de pas
-  // (sinon elle démarre au plus bas le matin). La dépense et le bilan, eux, restent réels.
-  const targetFromGoal = complete && ok(stepGoal) && (+steps || 0) < +stepGoal;
-  const goalSK = targetFromGoal ? stepsKcal({ steps: +stepGoal, treadmillSteps, kg, heightCm: profile.heightCm, factor }) : sK;
-  const target = complete ? spent - sK + goalSK - (ok(profile.deficit) ? +profile.deficit : 0) : null;
+  // Cible = dépense réelle du jour (pas, cardio, muscu compris) − déficit voulu.
+  const target = complete ? spent - (ok(profile.deficit) ? +profile.deficit : 0) : null;
   return {
     base, stepsKcal: sK, cardioKcal: cK, strengthKcal: wK, treadmillSteps,
-    spent, target, targetFromGoal, consumed: +consumed || 0,
+    spent, target, consumed: +consumed || 0,
     balance: spent == null ? null : (+consumed || 0) - spent,
     complete,
   };

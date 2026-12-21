@@ -61,34 +61,25 @@ describe('objectif de protéines', () => {
   });
 });
 
-describe('cible du jour avant d’avoir noté ses pas', () => {
+describe('pas d’objectif de pas', () => {
   const profile = { sex: 'h', birthYear: 1991, heightCm: 180, deficit: 500, advanced: {} };
-  it('compte l’objectif de pas tant que les pas réels sont en dessous', () => {
-    const sans = dailySummary({ profile, kg: 80, date: '2026-12-07', steps: null });
-    const avec = dailySummary({ profile, kg: 80, date: '2026-12-07', steps: null, stepGoal: 10000 });
-    expect(avec.target).toBeGreaterThan(sans.target + 200);
-    expect(avec.targetFromGoal).toBe(true);
-    expect(avec.spent).toBe(sans.spent); // la dépense (et le bilan) restent réels
-  });
-  it('les pas réels prennent le relais quand ils dépassent l’objectif', () => {
-    const a = dailySummary({ profile, kg: 80, date: '2026-12-07', steps: 14000, stepGoal: 10000 });
-    expect(a.target).toBeCloseTo(a.spent - 500, 6);
-    expect(a.targetFromGoal).toBe(false);
+  it('la cible du jour = dépense réelle − déficit, même le matin', () => {
+    const s = dailySummary({ profile, kg: 80, date: '2026-12-07', steps: null, stepGoal: 10000 });
+    expect(s.target).toBeCloseTo(s.base - 500, 6);
+    expect(s.targetFromGoal).toBeUndefined();
   });
 });
 
 describe('journée chargée', () => {
   beforeEach(async () => { await _resetForTests(); });
-  it('protéines du jour et cible du jour sur l’objectif de pas, aujourd’hui seulement', async () => {
+  it('protéines du jour', async () => {
     await saveProfile({ sex: 'h', birthYear: 1991, heightCm: 180, deficit: 1000 });
     await repo.put('weighIns', { date: '2026-12-01', kg: 107 });
     await repo.put('foods', { id: 'perso', name: 'Lasagnes', mode: 'portion', kcalPerPortion: 500, protPerPortion: 25 });
     await repo.put('mealLog', { date: '2026-12-08', moment: 'déjeuner', status: 'conforme', items: [{ foodId: 'perso', qty: 1, kcal: 500 }, { foodId: 'ref-skyr', qty: 3, kcal: 285 }] });
     const d = await loadDay('2026-12-08', { today: '2026-12-08' });
     expect(d.protein.grams).toBeCloseTo(67.75, 2);
-    expect(d.summary.targetFromGoal).toBe(true);
-    const past = await loadDay('2026-12-08', { today: '2026-12-09' });
-    expect(past.summary.targetFromGoal).toBe(false);
+    expect(d.summary.target).toBeCloseTo(d.summary.spent - 1000, 6);
   });
   it('profil : objectif de protéines par défaut', async () => {
     await saveProfile({ sex: 'h' });
