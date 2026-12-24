@@ -6,13 +6,14 @@ import { segmentsEditor } from '../ui/segmentsEditor.js';
 import { repo } from '../db/repo.js';
 import { getProfile, latestWeight } from '../state.js';
 import { startWorkout, saveDraft, loadDraft, finishWorkout, skipWorkout, discardDraft } from '../workouts.js';
-import { setsSummary, epley } from '../domain/strength.js';
+import { setsSummary, epley, lastPerformance, compareSets, suggestIncrease, topKg, order } from '../domain/strength.js';
 import { cardioKcal, strengthKcal, workoutMinutes, strengthMinutes } from '../domain/calories.js';
 import { durationMin, effectiveDistanceKm, CARDIO_KINDS } from '../domain/cardio.js';
-import { todayKey, longDate } from '../domain/dates.js';
+import { todayKey, longDate, shortDate } from '../domain/dates.js';
 import { fmtNum, fmtKcal, fmtDuration } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { pickExercise } from './programs.js';
+import { openExerciseSheet, diffBadge } from './history.js';
 
 const kgTxt = v => fmtNum(v, 2);
 
@@ -42,15 +43,11 @@ export async function render(app, [programId, sessionId]) {
   const history_ = await repo.all('workouts');
   const save = () => saveDraft(w);
   const restFor = it => it.restSec || profile.restSecDefault || 90;
+  const stepFor = it => it.stepKg || profile.stepKgDefault || 2.5;
   const anyDone = () => w.items.some(i => i.done.some(s => s.ok)) || w.cardio.some(c => c.done);
 
-  const lastTime = exerciseId => {
-    const last = history_.filter(x => x.status === 'done' && x.items.some(i => i.exerciseId === exerciseId))
-      .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    if (!last) return null;
-    const sets = last.items.find(i => i.exerciseId === exerciseId).done.filter(s => s.ok);
-    return sets.length ? setsSummary(sets) : null;
-  };
+  // Référence : la dernière fois dans cette même séance type, sinon dans une autre.
+  const lastTime = exerciseId => lastPerformance(exerciseId, history_, w.sessionId);
 
   const draw = () => {
     app.innerHTML = '';
@@ -80,20 +77,28 @@ export async function render(app, [programId, sessionId]) {
 
   function exerciseCard(it, idx) {
     const last = lastTime(it.exerciseId);
+    const canBump = last && topKg(last.sets) > 0 && !it.done.some(s => s.ok) && topKg(it.done) === topKg(last.sets) && suggestIncrease(it.exerciseId, history_, w.sessionId);
     const rows = it.done.map((s, k) => {
-      const p = it.planned[k];
-      const diff = !p || p.reps !== s.reps || p.kg !== s.kg;
+      const p = last?.sets[k];
+      const val = (key, text, before) => h('button', { class: `val ${p && s[key] > p[key] ? 'up' : p && s[key] < p[key] ? 'down' : ''}`, onclick: () => editSet(it, k) },
+        text, p && before ? h('span', { class: 'before' }, `avant ${before}`) : null);
       return h('div', { class: `set ${s.ok ? 'done' : ''}` },
         h('b', { class: 'muted' }, k + 1),
-        h('button', { class: `val ${diff ? 'diff' : ''}`, onclick: () => editSet(it, k) }, `${s.reps} reps`),
-        h('button', { class: `val ${diff ? 'diff' : ''}`, onclick: () => editSet(it, k) }, s.kg ? `${kgTxt(s.kg)} kg` : '— kg'),
+        val('reps', `${s.reps} reps`, p?.reps),
+        val('kg', s.kg ? `${kgTxt(s.kg)} kg` : '— kg', p?.kg ? `${kgTxt(p.kg)} kg` : s.kg ? 'sans' : null),
         h('button', { class: 'ok', 'aria-label': s.ok ? 'Annuler la série' : 'Valider la série', onclick: () => toggle(it, k) }, s.ok ? '✓' : ''));
     });
     return card({},
       h('div', { class: 'row', style: { alignItems: 'baseline' } },
         h('b', { style: { fontSize: '17px' } }, it.name),
-        h('span', { class: 'small muted' }, 'prévu ' + setsSummary(it.planned))),
-      last ? h('div', { class: 'small muted' }, 'Dernière fois : ' + last) : null,
+        it.planned.length ? h('span', { class: 'small muted' }, 'programme ' + setsSummary(it.planned)) : null),
+      last ? h('button', { class: 'linkbtn small', onclick: () => openExerciseSheet(it.exerciseId, it.name, history_) },
+        `${last.workout.sessionId === w.sessionId ? 'Dernière fois' : last.workout.sessionName}, ${shortDate(last.workout.date)} : ${setsSummary(last.sets)} ›`)
+        : h('div', { class: 'small muted' }, 'Première fois pour cet exercice.'),
+      canBump ? h('div', { class: 'bumprow' },
+        h('button', { class: 'btn small bump', onclick: () => { it.done.forEach(s => { if (s.kg) s.kg = Math.round((s.kg + stepFor(it)) * 100) / 100; }); save(); draw(); } },
+          `Réussi 2 fois de suite : +${kgTxt(stepFor(it))} kg`),
+        h('button', { class: 'btn small', 'aria-label': 'Modifier la hausse de charge', onclick: () => editStep(it) }, '✎')) : null,
       h('div', { style: { marginTop: '6px' } }, rows),
       h('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px', marginTop: '6px' } },
         h('button', { class: 'btn small', onclick: () => { it.done.push({ ...(it.done.at(-1) || { reps: 10, kg: 0 }), ok: false }); save(); draw(); } }, '+ série'),
@@ -112,20 +117,37 @@ export async function render(app, [programId, sessionId]) {
     else stopTimer();
   }
 
+  /** Hausse de charge de cet exercice : retenue pour cette séance et, s'il est au programme, pour les suivantes. */
+  async function editStep(it) {
+    let v = stepFor(it);
+    const ok = await openSheet(close => h('div', {},
+      h('h2', {}, `${it.name} · hausse de charge`),
+      field('Hausse (kg)', stepper({ value: v, step: 0.5, decimals: 2, onChange: x => (v = x) })),
+      h('p', { class: 'small muted' }, 'Retenue pour cet exercice. La valeur par défaut des autres se règle dans Réglages.'),
+      h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Enregistrer')));
+    if (!ok || !(v > 0)) return;
+    it.stepKg = v;
+    await save();
+    const program = await repo.get('programs', w.programId);
+    const items = program?.sessions.find(s => s.id === w.sessionId)?.items.filter(x => x.exerciseId === it.exerciseId) ?? [];
+    if (items.length) { items.forEach(x => (x.stepKg = v)); await repo.put('programs', program); }
+    draw();
+  }
+
   async function editSet(it, k) {
     const s = { ...it.done[k] };
     const ok = await openSheet(close => h('div', {},
       h('h2', {}, `${it.name} · série ${k + 1}`),
       field('Répétitions', stepper({ value: s.reps, step: 1, decimals: 0, onChange: v => (s.reps = v) })),
-      field('Poids (kg)', stepper({ value: s.kg, step: 2.5, decimals: 2, onChange: v => (s.kg = v) })),
+      field('Poids (kg)', stepper({ value: s.kg, step: stepFor(it), decimals: 2, onChange: v => (s.kg = v) })),
       h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Valider la série'),
       h('button', { class: 'btn ghost block', onclick: () => close('apply') }, 'Juste corriger (sans valider)')));
     if (!ok) return;
-    const wasOk = it.done[k].ok;
+    const { ok: wasOk, kg: wasKg } = it.done[k];
     it.done[k] = { reps: s.reps, kg: s.kg, ok: ok === true ? true : wasOk };
     if (ok === true) w.lastActivityAt = Date.now();
-    // Propage la nouvelle charge aux séries suivantes non validées.
-    for (let j = k + 1; j < it.done.length; j++) if (!it.done[j].ok && it.done[j].kg === it.planned[j]?.kg) it.done[j].kg = s.kg;
+    // Propage la nouvelle charge aux séries suivantes non validées qui avaient la même.
+    for (let j = k + 1; j < it.done.length; j++) if (!it.done[j].ok && it.done[j].kg === wasKg) it.done[j].kg = s.kg;
     await save(); draw();
     if (ok === true && !wasOk) restTimer(restFor(it));
   }
@@ -159,7 +181,8 @@ export async function render(app, [programId, sessionId]) {
   async function addExercise() {
     const ex = await pickExercise();
     if (!ex) return;
-    w.items.push({ exerciseId: ex.id, name: ex.name, restSec: null, planned: [], done: [{ reps: 10, kg: 0, ok: false }] });
+    const sets = lastTime(ex.id)?.sets ?? [{ reps: 10, kg: 0 }];
+    w.items.push({ exerciseId: ex.id, name: ex.name, restSec: null, planned: [], done: sets.map(s => ({ reps: s.reps, kg: s.kg, ok: false })) });
     await save(); draw();
   }
 
@@ -222,11 +245,22 @@ export async function renderView(app, [id, justFinished]) {
     sessionStorage.removeItem('diaita-last-result');
   }
 
-  app.append(header(justFinished ? 'Séance terminée' : w.sessionName, { back: () => navigate(justFinished ? 'accueil' : 'seances') }));
+  app.append(header(justFinished ? 'Séance terminée' : w.sessionName, { back: () => navigate(justFinished ? 'accueil' : 'seances/historique') }));
   const subtitle = h('div', { class: 'small muted', style: { marginBottom: '12px' } });
   const showSubtitle = () => { subtitle.textContent = `${w.sessionName} · ${longDate(w.date)}${w.status === 'done' ? ' · ' + fmtDuration(workoutMinutes(w)) : ''}`; };
   showSubtitle();
   app.append(subtitle);
+
+  // Séances voisines de la même séance type : passer de l'une à l'autre.
+  const all = await repo.all('workouts');
+  const same = all.filter(x => x.status === 'done' && x.sessionId === w.sessionId).sort(order);
+  const at = same.findIndex(x => x.id === w.id);
+  if (at >= 0 && same.length > 1) {
+    const go = (x, text) => h('button', { class: 'btn small ghost', disabled: !x, onclick: () => navigate(`seance-vue/${x.id}`) }, x ? text(shortDate(x.date)) : '—');
+    app.append(h('div', { class: 'row', style: { alignItems: 'center', marginBottom: '12px' } },
+      go(same[at - 1], d => `‹ ${d}`), h('span', { class: 'small muted' }, `${w.sessionName} n° ${at + 1} sur ${same.length}`), go(same[at + 1], d => `${d} ›`)));
+  }
+  const before = all.filter(x => x.id !== w.id && order(x, w) < 0);
 
   if (w.status === 'skipped') app.append(card({}, h('b', {}, 'Séance sautée.')));
 
@@ -237,15 +271,17 @@ export async function renderView(app, [id, justFinished]) {
     navigator.vibrate?.([80, 60, 80, 60, 160]);
   }
   if (extra?.suggestions?.length) {
-    app.append(card({ label: 'Prochaine fois' }, extra.suggestions.map(n => h('div', {}, `${n} : toutes les reps faites deux fois de suite, tente +2,5 kg.`))));
+    app.append(card({ label: 'Prochaine fois' }, extra.suggestions.map(n => h('div', {}, `${n} : toutes les reps faites deux fois de suite, tente +${kgTxt(w.items.find(i => i.name === n)?.stepKg || profile.stepKgDefault || 2.5)} kg.`))));
   }
 
   for (const it of w.items) {
     const done = it.done.filter(s => s.ok);
     const best = done.reduce((b, s) => Math.max(b, epley(s.kg, s.reps)), 0);
-    app.append(card({},
-      h('b', {}, it.name),
-      h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Prévu'), h('span', {}, it.planned.length ? setsSummary(it.planned) : '—')),
+    const prev = lastPerformance(it.exerciseId, before, w.sessionId);
+    app.append(card({ onclick: () => openExerciseSheet(it.exerciseId, it.name, all) },
+      h('div', { class: 'row' }, h('b', {}, it.name), prev && done.length ? diffBadge(compareSets(prev.sets, done)) : null),
+      prev ? h('div', { class: 'row small' }, h('span', { class: 'muted' }, `Avant (${shortDate(prev.workout.date)})`), h('span', {}, setsSummary(prev.sets))) : null,
+      h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Programme'), h('span', {}, it.planned.length ? setsSummary(it.planned) : '—')),
       h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Fait'), h('span', { class: done.length < it.planned.length ? 'warn' : 'good' }, done.length ? setsSummary(done) : 'rien')),
       best ? h('div', { class: 'small muted' }, `1RM estimé : ${fmtNum(best, 1)} kg`) : null));
   }
@@ -283,6 +319,6 @@ export async function renderView(app, [id, justFinished]) {
     h('button', { class: 'btn danger block', onclick: async () => {
       if (!(await confirmSheet('Supprimer cette séance de l\'historique ?', { ok: 'Supprimer', danger: true }))) return;
       for (const c of cardio) await repo.del('cardio', c.id);
-      await repo.del('workouts', w.id); navigate('seances');
+      await repo.del('workouts', w.id); navigate('seances/historique');
     } }, 'Supprimer'));
 }

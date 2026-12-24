@@ -5,12 +5,14 @@ import { segmentsEditor } from '../ui/segmentsEditor.js';
 import { repo } from '../db/repo.js';
 import { getPrograms, getActiveProgram, setActiveProgram, allExercises, latestWeight } from '../state.js';
 import { uid, todayKey, shortDate } from '../domain/dates.js';
-import { makeSets, setsSummary } from '../domain/strength.js';
+import { makeSets, setsSummary, order } from '../domain/strength.js';
 import { nextSession } from '../domain/rotation.js';
 import { durationMin, distanceKm, CARDIO_KINDS, cardioChoices } from '../domain/cardio.js';
 import { fmtNum, fmtDuration } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { openCardioSheet, cardioRow } from './cardio.js';
+import { plannedItems } from '../workouts.js';
+import { renderHistory, renderExercises } from './history.js';
 
 export function cardioItemSummary(it) {
   const k = CARDIO_KINDS[it.kind]?.label ?? 'Cardio';
@@ -29,41 +31,56 @@ export function estimateMinutes(session) {
     : it.sets.length * (0.75 + (it.restSec || 90) / 60)), 0));
 }
 
-/* ---------- Onglet Séances : programme actif, historique ---------- */
-export async function render(app) {
+/* ---------- Onglet Séances : s'entraîner, historique, exercices ---------- */
+const TABS = [{ value: 'faire', label: 'S\'entraîner' }, { value: 'historique', label: 'Historique' }, { value: 'exercices', label: 'Exercices' }];
+
+/** #/seances[/faire|historique|exercices][/idSéanceType] */
+export async function render(app, [tab = 'faire', filter]) {
+  const workouts = await repo.all('workouts');
+  app.append(header('Séances'),
+    segmented({ options: TABS, value: tab, onChange: v => navigate(v === 'faire' ? 'seances' : `seances/${v}`) }),
+    h('div', { style: { height: '12px' } }));
+  if (tab === 'historique') return renderHistory(app, workouts, filter);
+  if (tab === 'exercices') return renderExercises(app, workouts);
+
   const programs = await getPrograms();
   const active = await getActiveProgram();
-  const workouts = await repo.all('workouts');
   const next = active ? nextSession(active, workouts) : null;
   const draft = (await repo.get('meta', 'draft'))?.value;
-
-  app.append(header('Séances', { right: h('button', { class: 'btn small primary', onclick: () => newProgram() }, '+ Programme') }));
 
   if (draft) {
     app.append(card({ hero: true, label: 'Séance en cours' }, h('div', { style: { fontWeight: 800, fontSize: '20px' } }, draft.sessionName),
       h('button', { class: 'btn white block', onclick: () => navigate('seance') }, 'Reprendre')));
-  } else if (next) {
-    app.append(card({ hero: true, label: `Prochaine séance · ${active.name}` },
-      h('div', { style: { fontWeight: 800, fontSize: '20px' } }, next.name),
-      h('div', { class: 'muted small' }, `${next.items.length} éléments · ~${estimateMinutes(next)} min`),
-      h('button', { class: 'btn white block', onclick: () => navigate(`seance/${active.id}/${next.id}`) }, 'Commencer')));
   }
 
   if (!programs.length) {
     app.append(emptyState('Aucun programme pour l\'instant. Crée ton premier, par exemple Push / Pull / Legs.',
       h('button', { class: 'btn primary', onclick: () => newProgram() }, 'Créer un programme')));
   } else {
-    app.append(h('h2', {}, 'Programmes'));
-    for (const p of programs) {
-      const isActive = active?.id === p.id;
-      app.append(card({ onclick: () => navigate(`programme/${p.id}`) },
-        h('div', { class: 'row' }, h('b', {}, p.name), isActive ? h('span', { class: 'badge ok' }, 'actif') : null),
-        h('div', { class: 'small muted' }, p.sessions.map(s => s.name).join(' → ') || 'Aucune séance')));
-    }
-    if (active?.sessions?.length) {
-      app.append(h('h2', {}, 'Faire une autre séance'), h('div', { class: 'chips' },
-        active.sessions.map(s => h('button', { class: 'chip', onclick: () => navigate(`seance/${active.id}/${s.id}`) }, s.name))));
-    }
+    app.append(h('h2', {}, active.name));
+    if (!active.sessions.length) app.append(emptyState('Ce programme n\'a pas encore de séance.', h('button', { class: 'btn primary', onclick: () => navigate(`programme/${active.id}`) }, 'Ajouter une séance')));
+    for (const s of active.sessions) app.append(sessionCard(s));
+    app.append(h('div', { class: 'row', style: { alignItems: 'center', marginTop: '18px' } }, h('h2', { style: { margin: 0 } }, 'Programmes'),
+      h('button', { class: 'btn small', onclick: () => newProgram() }, '+ Programme')));
+    app.append(h('ul', { class: 'list' }, programs.map(p => h('li', { onclick: () => navigate(`programme/${p.id}`) },
+      h('div', { class: 'grow' }, h('b', {}, p.name), h('div', { class: 'small muted' }, p.sessions.map(s => s.name).join(' → ') || 'Aucune séance')),
+      active.id === p.id ? h('span', { class: 'badge ok' }, 'actif') : null, h('span', { class: 'acc' }, '✎')))));
+  }
+
+  /** Une séance type : ce qui sera pré-rempli, la dernière fois, et le bouton pour y aller. */
+  function sessionCard(s) {
+    const done = workouts.filter(w => w.status === 'done' && w.sessionId === s.id).sort(order);
+    const last = done.at(-1);
+    const isNext = next?.id === s.id;
+    return card({ cls: isNext ? 'next' : '' },
+      h('div', { class: 'row' }, h('b', { style: { fontSize: '18px' } }, s.name), isNext ? h('span', { class: 'badge bad' }, 'prochaine') : null),
+      h('div', { class: 'small muted' }, last ? `Dernière fois le ${shortDate(last.date)} · pré-remplie avec tes derniers résultats` : 'Pas encore faite', ` · ~${estimateMinutes(s)} min`),
+      h('div', { style: { margin: '8px 0' } },
+        plannedItems(s, workouts).map(it => h('div', { class: 'row small' }, h('span', { class: 'muted' }, it.name), h('span', { class: 'num', style: { textAlign: 'right' } }, setsSummary(it.done)))),
+        s.items.filter(it => it.type === 'cardio').map(it => h('div', { class: 'small muted' }, '🏃 ' + cardioItemSummary(it)))),
+      h('div', { class: last ? 'grid2' : '' },
+        h('button', { class: `btn ${isNext ? 'primary' : ''} ${last ? '' : 'block'}`, onclick: () => navigate(`seance/${active.id}/${s.id}`) }, draft?.sessionId === s.id ? 'Reprendre' : 'Commencer'),
+        last ? h('button', { class: 'btn ghost', onclick: () => navigate(`seances/historique/${s.id}`) }, `Historique (${done.length})`) : null));
   }
 
   const freeCardio = (await repo.all('cardio')).filter(c => !c.workoutId).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 20);
@@ -73,13 +90,6 @@ export async function render(app) {
   if (freeCardio.length) {
     app.append(h('ul', { class: 'list' }, freeCardio.map(c => cardioRow(c, kgNow, async () => { if (await openCardioSheet({ log: c })) navigate('seances'); }))));
   } else app.append(h('p', { class: 'small muted' }, 'Marche en ville, footing un jour de repos… ajoute-les ici ou depuis l\'accueil.'));
-
-  const hist = workouts.filter(w => w.status).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 30);
-  if (hist.length) {
-    app.append(h('h2', {}, 'Historique'), h('ul', { class: 'list' }, hist.map(w => h('li', { onclick: () => navigate(`seance-vue/${w.id}`) },
-      h('div', { class: 'grow' }, h('b', {}, w.sessionName), h('div', { class: 'small muted' }, shortDate(w.date))),
-      h('span', { class: `badge ${w.status === 'done' ? 'ok' : 'bad'}` }, w.status === 'done' ? 'faite' : 'sautée')))));
-  }
 
   async function newProgram() {
     const name = await openSheet(close => {
@@ -150,7 +160,7 @@ export async function renderTemplate(app, [programId, sessionId]) {
       h('div', { class: 'row', style: { alignItems: 'center' } },
         h('div', { class: 'grow', onclick: () => editItem(it, i) },
           h('b', {}, it.type === 'cardio' ? '🏃 ' + (CARDIO_KINDS[it.kind]?.label ?? 'Cardio') : it.name),
-          h('div', { class: 'small muted' }, it.type === 'cardio' ? cardioItemSummary(it) : `${setsSummary(it.sets)} · repos ${it.restSec || 90} s`)),
+          h('div', { class: 'small muted' }, it.type === 'cardio' ? cardioItemSummary(it) : `${setsSummary(it.sets)} · repos ${it.restSec || 90} s${it.stepKg ? ` · hausse ${fmtNum(it.stepKg, 2)} kg` : ''}`)),
         h('button', { class: 'iconbtn', disabled: i === 0, onclick: async () => { [s.items[i - 1], s.items[i]] = [s.items[i], s.items[i - 1]]; await save(); draw(); } }, '↑'),
         h('button', { class: 'iconbtn', onclick: async () => { s.items.splice(i, 1); await save(); draw(); } }, '×')))));
     app.append(
@@ -176,6 +186,7 @@ export async function renderTemplate(app, [programId, sessionId]) {
       h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Enregistrer')));
     if (!ok) return;
     if (copy.type === 'strength' && copy.restSec == null) delete copy.restSec;
+    if (!(copy.stepKg > 0)) delete copy.stepKg;
     if (index < 0) s.items.push(copy); else s.items[index] = copy;
     await save(); draw();
   }
@@ -204,7 +215,8 @@ export function strengthForm(it) {
         h('button', { class: 'iconbtn', style: { marginBottom: '12px' }, onclick: () => { if (it.sets.length > 1) { it.sets.splice(i, 1); draw(); } } }, '×'))));
       wrap.append(h('button', { class: 'btn small', onclick: () => { it.sets.push({ ...it.sets.at(-1) }); draw(); } }, '+ série'));
     }
-    wrap.append(field('Repos (secondes, vide = réglage par défaut)', numField({ value: it.restSec, decimals: 0, onChange: v => { it.restSec = v; } })));
+    wrap.append(field('Repos (secondes, vide = réglage par défaut)', numField({ value: it.restSec, decimals: 0, onChange: v => { it.restSec = v; } })),
+      field('Hausse de charge (kg, vide = réglage par défaut)', numField({ value: it.stepKg, decimals: 2, onChange: v => { it.stepKg = v; } })));
   };
   draw();
   return wrap;

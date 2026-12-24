@@ -3,7 +3,7 @@ import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { repo, getMeta, setMeta } from '../db/repo.js';
 import { loadRange } from '../state.js';
 import { FOODS } from '../data/foods.js';
-import { planKcal, itemProtein } from '../domain/meals.js';
+import { planKcal, itemProtein, itemKcal } from '../domain/meals.js';
 import { generateWeek, fixedMoments, mealTarget, planningTarget, GEN_CATS, DEFAULT_POOL } from '../domain/mealgen.js';
 import { numField } from '../ui/components.js';
 import { addDays, eachDay, todayKey, shortDate } from '../domain/dates.js';
@@ -37,7 +37,13 @@ export async function openGenerator({ from, profile }) {
     repo.byDateRange('mealPlan', addDays(from, -90), addDays(from, -1)),
     repo.all('foods'),
   ]);
-  const foods = new Map([...mine, ...FOODS].map(f => [f.id, f]));
+  const foods = new Map([...FOODS, ...mine].map(f => [f.id, f]));
+
+  // Fiches corrigées depuis : la liste suit (y compris la liste de départ).
+  const mineIds = new Set(mine.map(f => f.id));
+  const syncPool = () => { for (const p of st.pool) if (mineIds.has(p.foodId)) { const f = foods.get(p.foodId); p.name = f.name; p.kcal = itemKcal(f, p.qty ?? 1); } };
+  const refreshFoods = async () => { for (const f of await repo.all('foods')) { foods.set(f.id, f); mineIds.add(f.id); } syncPool(); };
+  syncPool();
 
   const res = await openSheet(close => {
     const wrap = h('div', {});
@@ -66,22 +72,20 @@ export async function openGenerator({ from, profile }) {
         GEN_CATS.map(c => h('div', { style: { marginTop: '12px' } },
           h('div', { class: 'lab' }, c.label),
           st.pool.filter(p => p.cat === c.id).map(p => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
-            h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(p); if (n) { Object.assign(p, { qty: n.qty, kcal: n.kcal, qtyLabel: n.qtyLabel }); save(); draw(); } } },
+            h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(p, st.pool); if (n) { Object.assign(p, n); await refreshFoods(); save(); draw(); } } },
               p.name, h('span', { class: 'muted' }, ` · ${p.qtyLabel || 'quantité'} · ${fmt(p.kcal)} kcal`,
                 (g => (g ? ` · ${fmt(g)} g prot.` : ''))(foods.get(p.foodId) ? itemProtein(foods.get(p.foodId), p.qty ?? 1) : null))),
             h('select', { 'aria-label': `Maximum par semaine pour ${p.name}`, style: { width: 'auto', minHeight: '36px', padding: '4px 8px' }, onchange: e => { p.maxWeek = +e.target.value || null; save(); } },
               [0, 1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: (p.maxWeek || 0) === n }, n ? `max ${n}/sem` : 'sans limite'))),
             h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, 'aria-label': `Retirer ${p.name}`, onclick: () => { st.pool.splice(st.pool.indexOf(p), 1); save(); draw(); } }, '×'))),
           h('button', { class: 'btn small', style: { marginTop: '6px' }, onclick: async () => {
-            const it = await pickFood();
-            if (it) {
-              const f = foods.get(it.foodId) || (await repo.get('foods', it.foodId));
-              if (f) foods.set(f.id, f);
-              st.pool.push({ ...it, cat: c.id, maxWeek: null }); save(); draw();
-            }
+            const it = await pickFood(st.pool);
+            await refreshFoods();
+            if (it) st.pool.push({ ...it, cat: c.id, maxWeek: null });
+            save(); draw();
           } }, '+ Ajouter'))),
         h('button', { class: 'btn primary block', style: { marginTop: '16px' }, disabled: !st.moments.length, onclick: () => close('go') }, 'Générer'),
-        h('button', { class: 'btn ghost block', onclick: () => { st.pool = structuredClone(DEFAULT_POOL); save(); draw(); } }, 'Remettre la liste de départ'));
+        h('button', { class: 'btn ghost block', onclick: () => { st.pool = structuredClone(DEFAULT_POOL); syncPool(); save(); draw(); } }, 'Remettre la liste de départ'));
     };
     draw();
     return wrap;

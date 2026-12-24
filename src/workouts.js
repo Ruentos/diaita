@@ -1,18 +1,32 @@
 import { repo, getMeta, setMeta } from './db/repo.js';
 import { uid } from './domain/dates.js';
-import { prefill, newRecords, suggestIncrease } from './domain/strength.js';
+import { prefill, newRecords, suggestIncrease, order } from './domain/strength.js';
+
+/**
+ * Exercices de muscu de la prochaine séance, séries pré-remplies d'après la dernière fois.
+ * Reprend aussi les exercices ajoutés à la main (hors programme) et faits la dernière fois.
+ */
+export function plannedItems(session, history) {
+  const items = structuredClone(session.items).filter(it => it.type !== 'cardio').map(it => ({
+    exerciseId: it.exerciseId, name: it.name, restSec: it.restSec ?? null, stepKg: it.stepKg ?? null, planned: it.sets,
+    done: prefill(it, history, session.id).map(s => ({ ...s, ok: false })) }));
+  const last = history.filter(w => w.status === 'done' && w.sessionId === session.id).sort(order).at(-1);
+  for (const it of last?.items || []) {
+    if (it.planned?.length || !it.done.some(s => s.ok) || items.some(x => x.exerciseId === it.exerciseId)) continue;
+    items.push({ exerciseId: it.exerciseId, name: it.name, restSec: it.restSec ?? null, stepKg: it.stepKg ?? null, planned: [],
+      done: prefill({ exerciseId: it.exerciseId, sets: [] }, history, session.id).map(s => ({ ...s, ok: false })) });
+  }
+  return items;
+}
 
 /** Crée une séance en cours : copie figée de la séance type, séries pré-remplies. */
 export function startWorkout(program, session, history, date) {
-  const items = [];
+  const items = plannedItems(session, history);
   const cardio = [];
   for (const it of structuredClone(session.items)) {
     if (it.type === 'cardio') {
       cardio.push({ id: uid(), kind: it.kind, indoor: it.indoor, planned: it.segments, segments: structuredClone(it.segments),
         distanceKmOverride: null, targetKm: it.targetKm ?? null, done: false });
-    } else {
-      items.push({ exerciseId: it.exerciseId, name: it.name, restSec: it.restSec ?? null, planned: it.sets,
-        done: prefill(it, history).map(s => ({ ...s, ok: false })) });
     }
   }
   return { id: uid(), date, programId: program.id, sessionId: session.id, sessionName: session.name,
@@ -59,7 +73,7 @@ export async function finishWorkout(w) {
   return {
     workout: done,
     records: newRecords(done, history),
-    suggestions: done.items.filter(i => suggestIncrease(i.exerciseId, all)).map(i => i.name),
+    suggestions: done.items.filter(i => suggestIncrease(i.exerciseId, all, done.sessionId)).map(i => i.name),
   };
 }
 

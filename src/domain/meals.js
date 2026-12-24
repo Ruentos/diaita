@@ -80,6 +80,31 @@ export const FRACTIONS = [
   { label: '¼', value: 0.25 },
 ];
 
+const isFraction = q => FRACTIONS.some(x => Math.abs(x.value - q) < 1e-6);
+
+/**
+ * Répercute la correction d'une fiche aliment (before → after, même mode) sur des plats déjà choisis, sur place.
+ * Ne touche que ce qui a changé. label(food, qty) : libellé de quantité. Renvoie le nombre de plats modifiés.
+ */
+export function applyFoodEdit(items, before, after, label) {
+  const kcal = itemKcal(before, 1000) !== itemKcal(after, 1000);
+  const net = after.mode === 'pack' && num(before.netWeightG) !== num(after.netWeightG);
+  const portion = after.mode === 'portion' && before.portionLabel !== after.portionLabel;
+  if (!kcal && !net && !portion && before.name === after.name) return 0;
+  let n = 0;
+  for (const i of items || []) {
+    if (i.foodId !== after.id) continue;
+    let qty = i.qty ?? 1;
+    // Quantité saisie en grammes : les grammes mangés ne changent pas quand on corrige le poids du paquet.
+    if (net && !isFraction(qty) && num(before.netWeightG) && num(after.netWeightG)) qty = qty * before.netWeightG / after.netWeightG;
+    i.name = after.name;
+    if (kcal || net) { i.qty = qty; i.kcal = itemKcal(after, qty); }
+    if (net || portion) i.qtyLabel = label(after, qty);
+    n++;
+  }
+  return n;
+}
+
 /** Premier moment de la journée qui a un plan et pas encore de saisie réelle. */
 export function nextMealToValidate(moments, plans, logs) {
   return moments.find(m => plans.some(p => p.moment === m && p.items?.length) && !logs.some(l => l.moment === m)) ?? null;

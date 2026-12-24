@@ -8,7 +8,7 @@ import { todayKey, addDays, weekRange, eachDay, longDate, dayName, shortDate } f
 import { fmt } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { proteinBlock, fillMissingProtein, foodIndex, mealProtein } from './protein.js';
-import { pickFood, editQty } from './foodPicker.js';
+import { pickFood, editQty, openLibrary, foodsRev } from './foodPicker.js';
 import { openGenerator } from './mealGen.js';
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -18,7 +18,7 @@ const STATUS_BADGE = { conforme: 'ok', remplacé: '', ajouté: '', retiré: '', 
 export async function render(app, [mode = 'jour', dateParam]) {
   const profile = await getProfile();
   const date = dateParam || todayKey();
-  app.append(header('Repas'),
+  app.append(header('Repas', { right: h('button', { class: 'btn small', onclick: async () => { if (await openLibrary()) navigate(`repas/${mode}/${date}`); } }, '✎ Mes aliments') }),
     segmented({ options: [{ value: 'jour', label: 'Jour' }, { value: 'semaine', label: 'Plan de la semaine' }], value: mode,
       onChange: v => navigate(`repas/${v}/${date}`) }),
     h('div', { style: { height: '12px' } }));
@@ -91,6 +91,7 @@ function mealCard({ date, moment, plan, log, foods }) {
 /** Saisie du réel : statut, plats, note. */
 async function editLog({ date, moment, plan, log }) {
   const hasPlan = !!plan?.items?.length;
+  const rev = foodsRev;
   const st = {
     status: log?.status ?? (hasPlan ? 'remplacé' : 'ajouté'),
     items: structuredClone(log?.items ?? plan?.items ?? []),
@@ -121,13 +122,14 @@ async function editLog({ date, moment, plan, log }) {
         }[st.status]),
         h('div', { class: 'lab' }, 'Ce que tu as mangé'),
         st.items.length ? st.items.map((i, k) => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
-          h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(i); if (n) { Object.assign(i, { qty: n.qty, kcal: n.kcal, qtyLabel: n.qtyLabel }); draw(); } } }, i.name, h('span', { class: 'muted' }, ` · ${i.qtyLabel || 'quantité'}`)),
+          h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(i, st.items); if (n) { Object.assign(i, n); draw(); } } }, i.name, h('span', { class: 'muted' }, ` · ${i.qtyLabel || 'quantité'}`)),
           h('span', { class: 'num' }, fmt(i.kcal)),
           h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, onclick: () => { st.items.splice(k, 1); draw(); } }, '×')))
           : h('div', { class: 'small muted' }, 'rien'),
         h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: async () => {
-          const it = await pickFood();
-          if (it) { st.items.push(it); draw(); }
+          const it = await pickFood(st.items);
+          if (it) st.items.push(it);
+          draw();
         } }, '+ Aliment'),
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('b', {}, 'Total'), h('b', { class: 'num' }, `${fmt(planKcal(st))} kcal`)),
         h('div', { style: { marginTop: '10px' } }, note),
@@ -142,7 +144,7 @@ async function editLog({ date, moment, plan, log }) {
     return true;
   }
   if (res === 'reset') { await repo.del('mealLog', [date, moment]); return true; }
-  return false;
+  return foodsRev !== rev; // une fiche corrigée au passage change aussi les repas affichés
 }
 
 /* ---------- Plan de la semaine ---------- */
@@ -185,23 +187,24 @@ async function renderWeek(view, profile, date) {
 
   async function editPlan(d, moment, plan) {
     const items = structuredClone(plan?.items ?? []);
+    const rev = foodsRev;
     const res = await openSheet(close => {
       const wrap = h('div', {});
       const draw = () => fill(wrap,
         h('h2', {}, `${cap(moment)} · ${dayName(d)} ${shortDate(d)}`),
         items.length ? items.map((i, k) => h('div', { class: 'meal-item', style: { alignItems: 'center' } },
-          h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(i); if (n) { Object.assign(i, { qty: n.qty, kcal: n.kcal, qtyLabel: n.qtyLabel }); draw(); } } }, i.name, h('span', { class: 'muted' }, ` · ${i.qtyLabel || 'quantité'}`)),
+          h('span', { class: 'grow', role: 'button', onclick: async () => { const n = await editQty(i, items); if (n) { Object.assign(i, n); draw(); } } }, i.name, h('span', { class: 'muted' }, ` · ${i.qtyLabel || 'quantité'}`)),
           h('span', { class: 'num' }, fmt(i.kcal)),
           h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, onclick: () => { items.splice(k, 1); draw(); } }, '×')))
           : h('p', { class: 'muted' }, 'Rien de prévu pour ce repas.'),
-        h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: async () => { const it = await pickFood(); if (it) { items.push(it); draw(); } } }, '+ Aliment'),
+        h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: async () => { const it = await pickFood(items); if (it) items.push(it); draw(); } }, '+ Aliment'),
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('b', {}, 'Total'), h('b', {}, `${fmt(items.reduce((t, i) => t + i.kcal, 0))} kcal`)),
         h('button', { class: 'btn primary block', onclick: () => close('save') }, 'Enregistrer'),
         h('button', { class: 'btn ghost block', onclick: () => close('copy') }, 'Enregistrer et copier sur d\'autres jours'));
       draw();
       return wrap;
     });
-    if (!res) return;
+    if (!res) return foodsRev !== rev ? navigate(`repas/semaine/${d}`) : undefined;
     const put = async day => (items.length ? repo.put('mealPlan', { date: day, moment, items: structuredClone(items) }) : repo.del('mealPlan', [day, moment]));
     await put(d);
     if (res === 'copy') {

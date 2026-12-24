@@ -46,7 +46,7 @@ export async function fillMissingProtein(mealLogs) {
     todo.map(f => field(
       f.mode === 'pack' ? `${f.name} — protéines pour 100 g (étiquette)` : f.mode === 'portion' ? `${f.name} — protéines par portion (${f.portionLabel}), en g` : `${f.name} — protéines (estimation, g)`,
       numField({ value: null, decimals: 1, placeholder: 'g', onChange: v => vals.set(f.id, v) }))),
-    orphans ? h('p', { class: 'small muted' }, `${orphans} plat${orphans > 1 ? 's' : ''} saisi${orphans > 1 ? 's' : ''} sans fiche (ancienne saisie) : ses protéines ne peuvent pas être comptées.`) : null,
+    orphans ? h('p', { class: 'small muted' }, `${orphans} plat${orphans > 1 ? 's' : ''} saisi${orphans > 1 ? 's' : ''} sans fiche (ancienne saisie) : dans le repas, « Modifier », puis touche le plat pour créer sa fiche.`) : null,
     todo.length ? h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Enregistrer') : h('button', { class: 'btn block', onclick: () => close(false) }, 'OK')));
   if (!ok) return false;
   let saved = false;

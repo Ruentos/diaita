@@ -95,7 +95,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .set.done .ok { background: var(--good); border-color: var(--good); color: #171B22; }
 .set.done { opacity: .9; }
 .set .val { background: var(--card-2); border-radius: 12px; min-height: 48px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; border: 0; }
-.set .val.diff { color: var(--warn); }
+.set .val { flex-direction: column; line-height: 1.15; }
+.set .val.up { color: var(--good); }
+.set .val.down { color: var(--warn); }
+.set .val .before { font-size: 11px; font-weight: 500; color: var(--muted); }
+.bumprow { display: flex; gap: 8px; margin-top: 6px; }
+.btn.bump { flex: 1; background: rgba(94,211,154,.15); color: var(--good); }
+.card.next { border: 1px solid var(--accent); }
+.list .iconbtn { flex: none; }
 
 /* Repas : semaine */
 .week { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }

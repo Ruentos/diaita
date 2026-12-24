@@ -35,6 +35,7 @@ export async function render(app) {
     field('Séances de muscu par semaine', numField({ value: p.sessionsPerWeek, decimals: 0, onChange: v => save({ sessionsPerWeek: v ?? 0 }) })),
     field('Cardio par semaine (minutes)', numField({ value: p.cardioMinPerWeek, decimals: 0, onChange: v => save({ cardioMinPerWeek: v ?? 0 }) })),
     field('Repos entre séries (secondes)', numField({ value: p.restSecDefault, decimals: 0, onChange: v => v && save({ restSecDefault: v }) })),
+    field('Hausse de charge proposée (kg)', numField({ value: p.stepKgDefault, decimals: 2, onChange: v => v > 0 && save({ stepKgDefault: v }) })),
     field('Jour de pesée', chips({ options: WEEKDAYS, value: p.weighDay, onChange: v => save({ weighDay: v }) })),
     field('Moments de repas (séparés par des virgules)', momentsInput),
 
