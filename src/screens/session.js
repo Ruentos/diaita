@@ -13,6 +13,7 @@ import { todayKey, longDate, shortDate } from '../domain/dates.js';
 import { fmtNum, fmtKcal, fmtDuration } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { pickExercise } from './programs.js';
+import { changeSessionType } from './sessionFix.js';
 import { openExerciseSheet, diffBadge } from './history.js';
 
 const kgTxt = v => fmtNum(v, 2);
@@ -250,6 +251,7 @@ export async function renderView(app, [id, justFinished]) {
   const showSubtitle = () => { subtitle.textContent = `${w.sessionName} · ${longDate(w.date)}${w.status === 'done' ? ' · ' + fmtDuration(workoutMinutes(w)) : ''}`; };
   showSubtitle();
   app.append(subtitle);
+  if (w.status === 'done') app.append(h('button', { class: 'btn small ghost', style: { marginBottom: '12px' }, onclick: async () => { if (await changeSessionType(w)) navigate(`seance-vue/${w.id}`); } }, '✎ Changer le nom de séance'));
 
   // Séances voisines de la même séance type : passer de l'une à l'autre.
   const all = await repo.all('workouts');

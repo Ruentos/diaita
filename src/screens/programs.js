@@ -12,6 +12,8 @@ import { fmtNum, fmtDuration } from '../domain/num.js';
 import { navigate } from '../router.js';
 import { openCardioSheet, cardioRow } from './cardio.js';
 import { plannedItems } from '../workouts.js';
+import { pendingIssues, syncNames, freeSessionName, renameSession } from '../sessionTypes.js';
+import { issueCard } from './sessionFix.js';
 import { renderHistory, renderExercises } from './history.js';
 
 export function cardioItemSummary(it) {
@@ -36,10 +38,14 @@ const TABS = [{ value: 'faire', label: 'S\'entraîner' }, { value: 'historique',
 
 /** #/seances[/faire|historique|exercices][/idSéanceType] */
 export async function render(app, [tab = 'faire', filter]) {
-  const workouts = await repo.all('workouts');
+  const workouts = await syncNames(await repo.all('workouts'), await getPrograms());
   app.append(header('Séances'),
     segmented({ options: TABS, value: tab, onChange: v => navigate(v === 'faire' ? 'seances' : `seances/${v}`) }),
     h('div', { style: { height: '12px' } }));
+  if (tab !== 'exercices') {
+    const reload = () => navigate(tab === 'faire' ? 'seances' : 'seances/historique');
+    for (const i of await pendingIssues(workouts, await getPrograms())) app.append(issueCard(i, reload));
+  }
   if (tab === 'historique') return renderHistory(app, workouts, filter);
   if (tab === 'exercices') return renderExercises(app, workouts);
 
@@ -58,8 +64,9 @@ export async function render(app, [tab = 'faire', filter]) {
       h('button', { class: 'btn primary', onclick: () => newProgram() }, 'Créer un programme')));
   } else {
     app.append(h('h2', {}, active.name));
-    if (!active.sessions.length) app.append(emptyState('Ce programme n\'a pas encore de séance.', h('button', { class: 'btn primary', onclick: () => navigate(`programme/${active.id}`) }, 'Ajouter une séance')));
+    if (!active.sessions.length) app.append(emptyState('Ce programme n\'a pas encore de séance.'));
     for (const s of active.sessions) app.append(sessionCard(s));
+    app.append(h('button', { class: 'btn block', onclick: () => newSession(active) }, '+ Nouvelle séance'));
     app.append(h('div', { class: 'row', style: { alignItems: 'center', marginTop: '18px' } }, h('h2', { style: { margin: 0 } }, 'Programmes'),
       h('button', { class: 'btn small', onclick: () => newProgram() }, '+ Programme')));
     app.append(h('ul', { class: 'list' }, programs.map(p => h('li', { onclick: () => navigate(`programme/${p.id}`) },
@@ -74,7 +81,7 @@ export async function render(app, [tab = 'faire', filter]) {
     const isNext = next?.id === s.id;
     return card({ cls: isNext ? 'next' : '' },
       h('div', { class: 'row' }, h('b', { style: { fontSize: '18px' } }, s.name), isNext ? h('span', { class: 'badge bad' }, 'prochaine') : null),
-      h('div', { class: 'small muted' }, last ? `Dernière fois le ${shortDate(last.date)} · pré-remplie avec tes derniers résultats` : 'Pas encore faite', ` · ~${estimateMinutes(s)} min`),
+      h('div', { class: 'small muted' }, last ? `Dernière fois le ${shortDate(last.date)} · pré-remplie avec tes derniers résultats` : 'Pas encore faite', estimateMinutes(s) ? ` · ~${estimateMinutes(s)} min` : null),
       h('div', { style: { margin: '8px 0' } },
         plannedItems(s, workouts).map(it => h('div', { class: 'row small' }, h('span', { class: 'muted' }, it.name), h('span', { class: 'num', style: { textAlign: 'right' } }, setsSummary(it.done)))),
         s.items.filter(it => it.type === 'cardio').map(it => h('div', { class: 'small muted' }, '🏃 ' + cardioItemSummary(it)))),
@@ -90,6 +97,21 @@ export async function render(app, [tab = 'faire', filter]) {
   if (freeCardio.length) {
     app.append(h('ul', { class: 'list' }, freeCardio.map(c => cardioRow(c, kgNow, async () => { if (await openCardioSheet({ log: c })) navigate('seances'); }))));
   } else app.append(h('p', { class: 'small muted' }, 'Marche en ville, footing un jour de repos… ajoute-les ici ou depuis l\'accueil.'));
+
+  /** Autant de séances que voulu, au nom libre ; exercices choisis avant, ou ajoutés pendant la séance. */
+  async function newSession(p) {
+    const input = h('input', { value: await freeSessionName() });
+    const go = await openSheet(close => h('div', {}, h('h2', {}, 'Nouvelle séance'),
+      field('Nom (Jambes, Dos, Haut du corps…)', input),
+      h('button', { class: 'btn primary block', onclick: () => close('modele') }, 'Choisir les exercices'),
+      h('button', { class: 'btn block', onclick: () => close('seance') }, 'Commencer tout de suite'),
+      h('p', { class: 'small muted' }, '« Commencer tout de suite » : tu ajoutes les exercices au fur et à mesure, ils seront pré-remplis la prochaine fois.')));
+    if (!go) return;
+    const s = { id: uid(), name: input.value.trim() || await freeSessionName(), items: [] };
+    p.sessions.push(s);
+    await repo.put('programs', p);
+    navigate(`${go}/${p.id}/${s.id}`);
+  }
 
   async function newProgram() {
     const name = await openSheet(close => {
@@ -129,7 +151,7 @@ export async function renderProgram(app, [id]) {
         h('button', { class: 'iconbtn', disabled: i === p.sessions.length - 1, 'aria-label': 'Descendre', onclick: async () => { [p.sessions[i + 1], p.sessions[i]] = [p.sessions[i], p.sessions[i + 1]]; await save(); draw(); } }, '↓')))));
     app.append(
       h('button', { class: 'btn primary block', onclick: async () => {
-        const s = { id: uid(), name: `Séance ${String.fromCharCode(65 + p.sessions.length)}`, items: [] };
+        const s = { id: uid(), name: await freeSessionName(), items: [] };
         p.sessions.push(s); await save(); navigate(`modele/${p.id}/${s.id}`);
       } }, '+ Séance type'),
       h('h2', {}, 'Programme'),
@@ -153,7 +175,7 @@ export async function renderTemplate(app, [programId, sessionId]) {
   const draw = () => {
     app.innerHTML = '';
     const name = h('input', { value: s.name });
-    name.onchange = async () => { s.name = name.value.trim() || s.name; await save(); };
+    name.onchange = async () => { s.name = name.value.trim() || s.name; await save(); await renameSession(s.id, s.name); };
     app.append(header(s.name, { back: () => navigate(`programme/${p.id}`) }), field('Nom de la séance', name));
     if (!s.items.length) app.append(emptyState('Ajoute des exercices et, si tu veux, un bloc de cardio.'));
     s.items.forEach((it, i) => app.append(card({},
