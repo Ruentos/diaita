@@ -2,6 +2,7 @@ import { h } from '../ui/dom.js';
 import { card, progressBar } from '../ui/components.js';
 import { repo, getMeta } from '../db/repo.js';
 import { getProfile, getActiveProgram, loadDay } from '../state.js';
+import { loadPlans } from '../mealPlans.js';
 import { nextSession } from '../domain/rotation.js';
 import { weighInDue, measuresDue } from '../domain/body.js';
 import { adherence } from '../domain/periods.js';
@@ -27,7 +28,7 @@ export async function render(app) {
   const [active, workouts, draft, day, weekCardio, weighIns, measures, plans, backup] = await Promise.all([
     getActiveProgram(), repo.all('workouts'), getMeta('draft'), loadDay(today),
     repo.byDateRange('cardio', week.from, week.to), repo.all('weighIns'), repo.all('measures'),
-    repo.byDateRange('mealPlan', today, today), getMeta('backup'),
+    loadPlans(today, today), getMeta('backup'),
   ]);
   const s = day.summary;
 

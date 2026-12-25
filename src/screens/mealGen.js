@@ -1,6 +1,7 @@
 import { h, fill, toast } from '../ui/dom.js';
 import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { repo, getMeta, setMeta } from '../db/repo.js';
+import { loadPlans } from '../mealPlans.js';
 import { loadRange } from '../state.js';
 import { FOODS } from '../data/foods.js';
 import { planKcal, itemProtein, itemKcal } from '../domain/meals.js';
@@ -33,8 +34,8 @@ export async function openGenerator({ from, profile }) {
   const save = () => setMeta('mealGen', { pool: st.pool, moments: st.moments, target: st.target });
   const [estimate, weekPlans, previousPlans, mine] = await Promise.all([
     recentTarget(),
-    repo.byDateRange('mealPlan', from, addDays(from, 6)),
-    repo.byDateRange('mealPlan', addDays(from, -90), addDays(from, -1)),
+    loadPlans(from, addDays(from, 6)),
+    loadPlans(addDays(from, -90), addDays(from, -1)),
     repo.all('foods'),
   ]);
   const foods = new Map([...FOODS, ...mine].map(f => [f.id, f]));

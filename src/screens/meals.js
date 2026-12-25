@@ -2,6 +2,7 @@ import { h, toast, fill } from '../ui/dom.js';
 import { card, segmented, header, progressBar } from '../ui/components.js';
 import { openSheet, confirmSheet } from '../ui/sheet.js';
 import { repo } from '../db/repo.js';
+import { loadPlans, putPlan, setUsual, getUsual, recentMeals, signature } from '../mealPlans.js';
 import { getProfile, loadDay } from '../state.js';
 import { planKcal, dayConsumed, copyWeek, deviations, STATUSES, proteinGoal } from '../domain/meals.js';
 import { todayKey, addDays, weekRange, eachDay, longDate, dayName, shortDate } from '../domain/dates.js';
@@ -30,7 +31,7 @@ export async function render(app, [mode = 'jour', dateParam]) {
 
 async function renderDayView(view, profile, date) {
   const [plans, logs, day] = await Promise.all([
-    repo.byDateRange('mealPlan', date, date), repo.byDateRange('mealLog', date, date), loadDay(date)]);
+    loadPlans(date, date), repo.byDateRange('mealLog', date, date), loadDay(date)]);
   const target = day.summary.target;
   const consumed = dayConsumed(logs);
   const week = weekRange(date);
@@ -53,7 +54,7 @@ async function renderDayView(view, profile, date) {
   for (const moment of profile.moments) {
     const plan = plans.find(p => p.moment === moment);
     const log = logs.find(l => l.moment === moment);
-    view.append(mealCard({ date, moment, plan, log, foods }));
+    view.append(mealCard({ date, moment, plan, log, foods, offer: await breakfastOffer({ date, moment, shown: log ?? plan, foods }) }));
   }
   const extras = logs.filter(l => !profile.moments.includes(l.moment));
   for (const log of extras) view.append(mealCard({ date, moment: log.moment, plan: null, log, foods }));
@@ -64,19 +65,35 @@ function itemsList(items) {
   return items.map(i => h('div', { class: 'meal-item' }, h('span', {}, i.name, i.qtyLabel ? h('span', { class: 'muted' }, ` · ${i.qtyLabel}`) : null), h('span', { class: 'num muted' }, fmt(i.kcal))));
 }
 
-function mealCard({ date, moment, plan, log, foods }) {
+const isBreakfast = moment => /petit|matin/i.test(moment);
+
+/** Petit-déj du jour moins protéiné qu'un petit-déj récent, et aucun petit-déj habituel choisi : on propose le récent. */
+async function breakfastOffer({ date, moment, shown, foods }) {
+  if (date !== todayKey() || !isBreakfast(moment) || (await getUsual())[moment]) return null;
+  const now = shown?.items?.length ? mealProtein(shown.items, foods) : 0;
+  return (await recentMeals(moment, date)).find(r => mealProtein(r.items, foods) > now + 1) ?? null;
+}
+
+function mealCard({ date, moment, plan, log, foods, offer }) {
   const refresh = () => navigate(`repas/jour/${date}`);
   const title = h('div', { class: 'row' }, h('b', {}, cap(moment)),
     log ? h('span', { class: `badge ${STATUS_BADGE[log.status] ?? ''}` }, STATUSES[log.status]) : plan?.items?.length ? h('span', { class: 'small muted' }, `prévu ${fmt(planKcal(plan))} kcal · ${fmt(mealProtein(plan.items, foods))} g prot.`) : null);
 
+  const offerBtn = offer ? h('button', { class: 'reminder', style: { marginTop: '10px', marginBottom: 0 }, onclick: async () => {
+    await setUsual(moment, offer.items, date);
+    if (log) await repo.put('mealLog', { ...log, status: 'conforme', items: structuredClone(offer.items) });
+    toast(`${cap(moment)} : prévu tous les jours`); refresh();
+  } }, h('span', {}, h('b', {}, 'Mettre celui-ci tous les jours'),
+    h('div', { class: 'small muted' }, `${offer.items.map(i => i.name).join(', ')} · ${fmt(planKcal(offer))} kcal · ${fmt(mealProtein(offer.items, foods))} g prot.`)), h('span', { class: 'acc' }, '›')) : null;
+
   if (log) {
-    return card({}, title, itemsList(log.items),
+    return card({}, title, itemsList(log.items), offerBtn,
       log.note ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, '« ' + log.note + ' »') : null,
       h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'num' }, `${fmt(planKcal(log))} kcal · ${fmt(mealProtein(log.items, foods))} g prot.`),
         h('button', { class: 'btn small ghost', onclick: async () => { if (await editLog({ date, moment, plan, log })) refresh(); } }, 'Modifier')));
   }
   if (plan?.items?.length) {
-    return card({}, title, itemsList(plan.items),
+    return card({}, title, itemsList(plan.items), offerBtn,
       h('div', { class: 'grid2', style: { marginTop: '10px' } },
         h('button', { class: 'btn primary', onclick: async () => {
           await repo.put('mealLog', { date, moment, status: 'conforme', items: structuredClone(plan.items), note: '' });
@@ -84,14 +101,36 @@ function mealCard({ date, moment, plan, log, foods }) {
         } }, '✓ Comme prévu'),
         h('button', { class: 'btn', onclick: async () => { if (await editLog({ date, moment, plan, log: null })) refresh(); } }, 'Changement')));
   }
-  return card({}, title, h('div', { class: 'small muted' }, 'Rien de prévu.'),
+  return card({}, title, h('div', { class: 'small muted' }, 'Rien de prévu.'), offerBtn,
     h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: async () => { if (await editLog({ date, moment, plan: null, log: null })) refresh(); } }, '+ J\'ai mangé quelque chose'));
+}
+
+/** Reprendre en un geste un repas récent. onPick(plats) reçoit une copie. */
+function recentList(all, current, onPick) {
+  const recent = all.filter(r => signature(r.items) !== signature(current)).slice(0, 3);
+  if (!recent.length) return null;
+  return h('div', { style: { marginTop: '14px' } }, h('div', { class: 'lab' }, 'Reprendre un repas récent'),
+    recent.map(r => h('button', { class: 'reminder', onclick: () => onPick(structuredClone(r.items)) },
+      h('span', {}, h('div', {}, r.items.map(i => i.name).join(', ')),
+        h('div', { class: 'small muted' }, `${dayName(r.date)} ${shortDate(r.date)} · ${fmt(planKcal(r))} kcal`)),
+      h('span', { class: 'acc' }, 'Reprendre'))));
+}
+
+const usualLabel = date => (date > todayKey() ? `Enregistrer pour tous les jours dès ${dayName(date)}` : 'Enregistrer pour tous les jours');
+
+/** Le petit-déj est en général le même : « tous les jours » passe en premier. */
+function saveButtons(moment, close, usualText) {
+  const first = isBreakfast(moment) && usualText;
+  const day = h('button', { class: `btn ${first ? '' : 'primary'} block`, onclick: () => close('save') }, 'Enregistrer pour ce jour');
+  const all = usualText ? h('button', { class: `btn ${first ? 'primary' : ''} block`, onclick: () => close('usual') }, usualText) : null;
+  return first ? [all, day] : [day, all];
 }
 
 /** Saisie du réel : statut, plats, note. */
 async function editLog({ date, moment, plan, log }) {
   const hasPlan = !!plan?.items?.length;
   const rev = foodsRev;
+  const recent = await recentMeals(moment, date);
   const st = {
     status: log?.status ?? (hasPlan ? 'remplacé' : 'ajouté'),
     items: structuredClone(log?.items ?? plan?.items ?? []),
@@ -131,15 +170,21 @@ async function editLog({ date, moment, plan, log }) {
           if (it) st.items.push(it);
           draw();
         } }, '+ Aliment'),
+        recentList(recent, st.items, items => { st.items = items; draw(); }),
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('b', {}, 'Total'), h('b', { class: 'num' }, `${fmt(planKcal(st))} kcal`)),
         h('div', { style: { marginTop: '10px' } }, note),
-        h('button', { class: 'btn primary block', onclick: () => close('save') }, 'Enregistrer'),
+        saveButtons(moment, close, st.items.length ? usualLabel(date) : null),
         log ? h('button', { class: 'btn ghost block', onclick: () => close('reset') }, 'Effacer la saisie') : null);
     };
     draw();
     return wrap;
   });
-  if (res === 'save') {
+  if (res === 'save' || res === 'usual') {
+    if (res === 'usual') {
+      await setUsual(moment, st.items, date);
+      if (date >= todayKey()) st.status = 'conforme'; // c'est désormais le repas prévu
+      toast(`${cap(moment)} : prévu tous les jours`);
+    }
     await repo.put('mealLog', { date, moment, status: st.status, items: st.items, note: st.note.trim() });
     return true;
   }
@@ -150,7 +195,7 @@ async function editLog({ date, moment, plan, log }) {
 /* ---------- Plan de la semaine ---------- */
 async function renderWeek(view, profile, date) {
   const { from, to } = weekRange(date);
-  const [plans, foods] = await Promise.all([repo.byDateRange('mealPlan', from, to), foodIndex()]);
+  const [plans, foods] = await Promise.all([loadPlans(from, to), foodIndex()]);
   const days = eachDay(from, to);
   const pMin = proteinGoal(profile).min;
   const today = todayKey();
@@ -188,6 +233,8 @@ async function renderWeek(view, profile, date) {
   async function editPlan(d, moment, plan) {
     const items = structuredClone(plan?.items ?? []);
     const rev = foodsRev;
+    const recent = await recentMeals(moment, d);
+    const hasUsual = !!(await getUsual())[moment];
     const res = await openSheet(close => {
       const wrap = h('div', {});
       const draw = () => fill(wrap,
@@ -198,14 +245,21 @@ async function renderWeek(view, profile, date) {
           h('button', { class: 'iconbtn', style: { width: '36px', height: '36px' }, onclick: () => { items.splice(k, 1); draw(); } }, '×')))
           : h('p', { class: 'muted' }, 'Rien de prévu pour ce repas.'),
         h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: async () => { const it = await pickFood(items); if (it) items.push(it); draw(); } }, '+ Aliment'),
+        recentList(recent, items, next => { items.splice(0, items.length, ...next); draw(); }),
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('b', {}, 'Total'), h('b', {}, `${fmt(items.reduce((t, i) => t + i.kcal, 0))} kcal`)),
-        h('button', { class: 'btn primary block', onclick: () => close('save') }, 'Enregistrer'),
+        saveButtons(moment, close, items.length ? usualLabel(d) : hasUsual ? 'Ne plus rien prévoir les jours suivants' : null),
         h('button', { class: 'btn ghost block', onclick: () => close('copy') }, 'Enregistrer et copier sur d\'autres jours'));
       draw();
       return wrap;
     });
     if (!res) return foodsRev !== rev ? navigate(`repas/semaine/${d}`) : undefined;
-    const put = async day => (items.length ? repo.put('mealPlan', { date: day, moment, items: structuredClone(items) }) : repo.del('mealPlan', [day, moment]));
+    const put = day => putPlan(day, moment, items);
+    if (res === 'usual') {
+      await setUsual(moment, items, d);
+      toast(items.length ? `${cap(moment)} : prévu tous les jours` : `${cap(moment)} : plus rien de prévu`);
+      if (d < today) await put(d);
+      return navigate(`repas/semaine/${d}`);
+    }
     await put(d);
     if (res === 'copy') {
       const targets = await openSheet(close => {
@@ -223,18 +277,19 @@ async function renderWeek(view, profile, date) {
   }
 
   async function copyLastWeek() {
-    const prev = await repo.byDateRange('mealPlan', addDays(from, -7), addDays(from, -1));
+    const prev = await loadPlans(addDays(from, -7), addDays(from, -1));
     if (!prev.length) return toast('La semaine dernière est vide');
     if (plans.length && !(await confirmSheet('Remplacer le plan de cette semaine par celui de la semaine dernière ?', { ok: 'Remplacer' }))) return;
     for (const p of plans) await repo.del('mealPlan', [p.date, p.moment]);
-    for (const p of copyWeek(prev, addDays(from, -7), from)) await repo.put('mealPlan', p);
+    const usual = await getUsual(); // un repas habituel plus récent n'est pas remplacé par l'ancien
+    for (const { usual: _, ...p } of copyWeek(prev, addDays(from, -7), from)) if (!(p.date >= usual[p.moment]?.from)) await repo.put('mealPlan', p);
     toast('Semaine recopiée');
     navigate(`repas/semaine/${from}`);
   }
 
   async function clearWeek() {
     if (!plans.length || !(await confirmSheet('Vider le plan de cette semaine ?', { ok: 'Vider', danger: true }))) return;
-    for (const p of plans) await repo.del('mealPlan', [p.date, p.moment]);
+    for (const p of plans) await putPlan(p.date, p.moment, []);
     navigate(`repas/semaine/${from}`);
   }
 }

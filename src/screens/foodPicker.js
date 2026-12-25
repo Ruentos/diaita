@@ -106,6 +106,8 @@ export async function editFood(food, items = []) {
   for (const store of ['mealLog', 'mealPlan']) {
     for (const row of await repo.all(store)) if (apply(row.items)) { await repo.put(store, row); meals++; }
   }
+  const usual = await getMeta('usualMeals');
+  if (usual && Object.values(usual).filter(u => apply(u.items)).length) await setMeta('usualMeals', usual);
   const gen = await getMeta('mealGen');
   if (gen && apply(gen.pool)) await setMeta('mealGen', gen);
   toast(meals ? `Fiche enregistrée · ${meals} repas mis à jour` : 'Fiche enregistrée');
