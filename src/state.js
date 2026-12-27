@@ -6,7 +6,7 @@ export const DEFAULT_PROFILE = {
   deficit: 500, sessionsPerWeek: 4, cardioMinPerWeek: 150, restSecDefault: 90, stepKgDefault: 2.5, weighDay: 1,
   moments: DEFAULT_MOMENTS,
   protein: { ...DEFAULT_PROTEIN },
-  advanced: { metStrength: 5, strideFactor: 0.415, maintenanceFactor: 1 },
+  advanced: { metStrength: 3.5, strideFactor: 0.415, maintenanceFactor: 1 },
 };
 
 export async function getProfile() {

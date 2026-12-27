@@ -42,7 +42,7 @@ describe('pas', () => {
 
 describe('muscu', () => {
   it('(MET − 1) × kg × heures', () => {
-    expect(strengthKcal({ minutes: 60, kg: 80 })).toBeCloseTo(320, 1);
+    expect(strengthKcal({ minutes: 60, kg: 80 })).toBeCloseTo(200, 1);
   });
   it('durée d\'une séance depuis startedAt / endedAt', () => {
     expect(workoutMinutes({ startedAt: 0, endedAt: 3_600_000 })).toBe(60);
@@ -62,11 +62,11 @@ describe('dailySummary', () => {
     expect(s.complete).toBe(true);
     expect(s.base).toBeCloseTo(2106, 0);
     expect(s.cardioKcal).toBeCloseTo(320, 1);
-    expect(s.strengthKcal).toBeCloseTo(320, 1);
+    expect(s.strengthKcal).toBeCloseTo(200, 1);
     expect(s.stepsKcal).toBe(0);
-    expect(s.spent).toBeCloseTo(2746, 0);
-    expect(s.target).toBeCloseTo(2246, 0); // dépense réelle (cardio et muscu compris) − déficit de 500
-    expect(s.balance).toBeCloseTo(1800 - 2746, 0);
+    expect(s.spent).toBeCloseTo(2626, 0);
+    expect(s.target).toBeCloseTo(2126, 0); // dépense réelle (cardio et muscu compris) − déficit de 500
+    expect(s.balance).toBeCloseTo(1800 - 2626, 0);
   });
   it('cible : sans activité notée, dépense au repos − déficit', () => {
     const s = dailySummary({ profile, kg: 80, date: '2026-12-07', steps: null });
@@ -79,7 +79,7 @@ describe('dailySummary', () => {
       workouts: [{ id: 'w1', status: 'done', startedAt: 0, endedAt: 80 * 60000 }],
       consumed: 0,
     });
-    expect(s.strengthKcal).toBeCloseTo(320, 1); // 60 min de muscu, pas 80
+    expect(s.strengthKcal).toBeCloseTo(200, 1); // 60 min de muscu, pas 80
   });
   it('profil incomplet et sans pesée : pas de NaN', () => {
     const s = dailySummary({ profile: {}, kg: null, date: '2026-12-07', steps: null, cardioLogs: [], workouts: [], consumed: 0 });

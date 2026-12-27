@@ -52,7 +52,7 @@ export function stepsKcal({ steps, treadmillSteps = 0, kg, heightCm, factor = 0.
   return 0.5 * kg * counted * strideM(heightCm, factor) / 1000;
 }
 
-export function strengthKcal({ minutes, kg, met = 5 }) {
+export function strengthKcal({ minutes, kg, met = 3.5 }) {
   if (!ok(kg) || !ok(minutes)) return 0;
   return (met - 1) * kg * minutes / 60;
 }
@@ -83,7 +83,7 @@ export function dailySummary({ profile = {}, kg, date, steps, cardioLogs = [], w
   const sK = stepsKcal({ steps, treadmillSteps, kg, heightCm: profile.heightCm, factor });
   const cK = cardioLogs.reduce((t, l) => t + cardioKcal(l, kg), 0);
   const wK = workouts.filter(w => w.status === 'done')
-    .reduce((t, w) => t + strengthKcal({ minutes: strengthMinutes(w, cardioLogs), kg, met: adv.metStrength ?? 5 }), 0);
+    .reduce((t, w) => t + strengthKcal({ minutes: strengthMinutes(w, cardioLogs), kg, met: adv.metStrength }), 0);
   const complete = base != null;
   const spent = complete ? base + sK + cK + wK : null;
   // Cible = dépense réelle du jour (pas, cardio, muscu compris) − déficit voulu.

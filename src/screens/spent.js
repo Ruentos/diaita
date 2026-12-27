@@ -36,7 +36,7 @@ export async function openSpentSheet(day, profile) {
       ? day.cardioLogs.map(c => `${CARDIO_KINDS[c.kind]?.label ?? 'Cardio'} · ${fmtDuration(durationMin(c.segments))} · ${fmt(cardioKcal(c, kg))} kcal`)
       : [`Aucun cardio ${when}.`])),
     line(strength.label, strength.kcal, ...(done.length
-      ? done.map(w => { const m = strengthMinutes(w, day.cardioLogs); return `${w.sessionName} · ${fmtDuration(m)} de muscu · ${fmt(strengthKcal({ minutes: m, kg, met: profile.advanced?.metStrength ?? 5 }))} kcal`; })
+      ? done.map(w => { const m = strengthMinutes(w, day.cardioLogs); return `${w.sessionName} · ${fmtDuration(m)} de muscu · ${fmt(strengthKcal({ minutes: m, kg, met: profile.advanced?.metStrength }))} kcal`; })
       : [`Aucune séance terminée ${when}.`])),
     h('div', { class: 'row', style: { padding: '12px 0 4px' } }, h('b', {}, 'Total'), h('b', { class: 'num' }, `≈ ${fmt(d.total)} kcal`)),
     day.steps == null ? h('button', { class: 'btn primary block', onclick: () => close('steps') }, 'Noter mes pas') : null,
