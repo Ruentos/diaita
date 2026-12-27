@@ -5,7 +5,7 @@ import { restTimer, stopTimer } from '../ui/timer.js';
 import { segmentsEditor } from '../ui/segmentsEditor.js';
 import { repo } from '../db/repo.js';
 import { getProfile, latestWeight } from '../state.js';
-import { startWorkout, saveDraft, loadDraft, finishWorkout, skipWorkout, discardDraft } from '../workouts.js';
+import { startWorkout, saveDraft, loadDraft, finishWorkout, skipWorkout, discardDraft, loadDone, saveDone } from '../workouts.js';
 import { setsSummary, epley, lastPerformance, compareSets, suggestIncrease, topKg, order } from '../domain/strength.js';
 import { cardioKcal, strengthKcal, workoutMinutes, strengthMinutes } from '../domain/calories.js';
 import { durationMin, effectiveDistanceKm, CARDIO_KINDS } from '../domain/cardio.js';
@@ -21,8 +21,6 @@ const kgTxt = v => fmtNum(v, 2);
 /** #/seance (reprendre) ou #/seance/:programId/:sessionId (commencer). */
 export async function render(app, [programId, sessionId]) {
   let w = await loadDraft();
-  const profile = await getProfile();
-  const kg = (await latestWeight(todayKey()))?.kg;
 
   if (programId) {
     const program = await repo.get('programs', programId);
@@ -40,9 +38,26 @@ export async function render(app, [programId, sessionId]) {
     history.replaceState(null, '', '#/seance');
   }
   if (!w) return navigate('seances');
+  return editor(app, w);
+}
 
-  const history_ = await repo.all('workouts');
-  const save = () => saveDraft(w);
+/** #/seance-modif/:id : corriger une séance déjà terminée. */
+export async function renderEdit(app, [id]) {
+  const w = await loadDone(id);
+  if (!w) return navigate('seances/historique');
+  return editor(app, w, true);
+}
+
+/** Saisie des séries. editing : séance déjà terminée, chaque correction est enregistrée tout de suite. */
+async function editor(app, w, editing = false) {
+  const original = structuredClone(w);
+  const profile = await getProfile();
+  const kg = (await latestWeight(w.date))?.kg;
+  const history_ = (await repo.all('workouts')).filter(x => !editing || (x.id !== w.id && order(x, w) < 0));
+  let saving = Promise.resolve();
+  const save = () => (editing ? (saving = saving.then(() => saveDone(w))) : saveDraft(w));
+  const rest = it => { if (!editing) restTimer(restFor(it)); };
+  const touch = () => { if (!editing) w.lastActivityAt = Date.now(); };
   const restFor = it => it.restSec || profile.restSecDefault || 90;
   const stepFor = it => it.stepKg || profile.stepKgDefault || 2.5;
   const anyDone = () => w.items.some(i => i.done.some(s => s.ok)) || w.cardio.some(c => c.done);
@@ -52,13 +67,14 @@ export async function render(app, [programId, sessionId]) {
 
   const draw = () => {
     app.innerHTML = '';
-    const elapsed = h('span', { class: 'num' });
+    const elapsed = h('span', { class: 'num' }, editing ? 'séance terminée' : '');
     const tick = () => { elapsed.textContent = fmtDuration((Date.now() - w.startedAt) / 60000); };
-    tick();
-    clearInterval(draw.t); draw.t = setInterval(() => (document.contains(elapsed) ? tick() : clearInterval(draw.t)), 30000);
+    clearInterval(draw.t);
+    if (!editing) tick();
+    if (!editing) draw.t = setInterval(() => (document.contains(elapsed) ? tick() : clearInterval(draw.t)), 30000);
 
-    app.append(header(w.sessionName, { back: () => navigate('seances'),
-      right: h('button', { class: 'btn small ghost', onclick: menu }, '•••') }),
+    app.append(header(w.sessionName, { back: editing ? finishEdit : () => navigate('seances'),
+      right: editing ? h('button', { class: 'btn small ghost', onclick: undoEdit }, 'Annuler') : h('button', { class: 'btn small ghost', onclick: menu }, '•••') }),
     h('div', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '12px' } }, longDate(w.date), ' · ', elapsed));
 
     w.items.forEach((it, idx) => app.append(exerciseCard(it, idx)));
@@ -72,8 +88,8 @@ export async function render(app, [programId, sessionId]) {
     app.append(
       h('button', { class: 'btn block', onclick: addExercise }, '+ Exercice'),
       h('h2', {}, 'Note'), note,
-      h('button', { class: 'btn primary block', style: { marginTop: '18px' }, onclick: finish }, 'Terminer la séance'),
-      !anyDone() ? h('button', { class: 'btn ghost block', onclick: skip }, 'Sauter cette séance') : null);
+      h('button', { class: 'btn primary block', style: { marginTop: '18px' }, onclick: editing ? finishEdit : finish }, editing ? 'Enregistrer les modifications' : 'Terminer la séance'),
+      !editing && !anyDone() ? h('button', { class: 'btn ghost block', onclick: skip }, 'Sauter cette séance') : null);
   };
 
   function exerciseCard(it, idx) {
@@ -112,10 +128,10 @@ export async function render(app, [programId, sessionId]) {
   function toggle(it, k) {
     const s = it.done[k];
     s.ok = !s.ok;
-    w.lastActivityAt = Date.now();
+    touch();
     save(); draw();
-    if (s.ok) restTimer(restFor(it));
-    else stopTimer();
+    if (s.ok) rest(it);
+    else if (!editing) stopTimer();
   }
 
   /** Hausse de charge de cet exercice : retenue pour cette séance et, s'il est au programme, pour les suivantes. */
@@ -146,11 +162,11 @@ export async function render(app, [programId, sessionId]) {
     if (!ok) return;
     const { ok: wasOk, kg: wasKg } = it.done[k];
     it.done[k] = { reps: s.reps, kg: s.kg, ok: ok === true ? true : wasOk };
-    if (ok === true) w.lastActivityAt = Date.now();
+    if (ok === true) touch();
     // Propage la nouvelle charge aux séries suivantes non validées qui avaient la même.
     for (let j = k + 1; j < it.done.length; j++) if (!it.done[j].ok && it.done[j].kg === wasKg) it.done[j].kg = s.kg;
     await save(); draw();
-    if (ok === true && !wasOk) restTimer(restFor(it));
+    if (ok === true && !wasOk) rest(it);
   }
 
   function cardioCard(c, idx) {
@@ -161,7 +177,7 @@ export async function render(app, [programId, sessionId]) {
         `${fmtDuration(durationMin(c.segments))} · ${fmtNum(effectiveDistanceKm(c), 2)} km · ${fmtKcal(cardioKcal(c, kg), true)}`),
       h('div', { class: 'grid2', style: { marginTop: '10px' } },
         h('button', { class: 'btn', onclick: () => editCardio(c) }, 'Modifier'),
-        h('button', { class: `btn ${c.done ? 'ghost' : 'primary'}`, onclick: () => { c.done = !c.done; w.lastActivityAt = Date.now(); save(); draw(); } }, c.done ? 'Annuler' : 'Fait comme prévu')),
+        h('button', { class: `btn ${c.done ? 'ghost' : 'primary'}`, onclick: () => { c.done = !c.done; touch(); save(); draw(); } }, c.done ? 'Annuler' : 'Fait comme prévu')),
       h('button', { class: 'btn small ghost', style: { marginTop: '8px' }, onclick: () => { w.cardio.splice(idx, 1); save(); draw(); } }, 'Retirer'));
   }
 
@@ -175,7 +191,7 @@ export async function render(app, [programId, sessionId]) {
       h('button', { class: 'btn primary block', onclick: () => close(true) }, 'Enregistrer (fait)')));
     if (!ok) return;
     Object.assign(c, copy, { done: true });
-    w.lastActivityAt = Date.now();
+    touch();
     await save(); draw();
   }
 
@@ -205,6 +221,28 @@ export async function render(app, [programId, sessionId]) {
     await discardDraft();
     toast('Séance notée comme sautée');
     navigate('accueil');
+  }
+
+  async function finishEdit() {
+    const pending = w.items.reduce((t, i) => t + i.done.filter(s => !s.ok).length, 0);
+    if (pending) {
+      const choice = await openSheet(close => h('div', {},
+        h('p', { style: { fontSize: '17px' } }, `${pending} série${pending > 1 ? 's' : ''} sans ✓. ${pending > 1 ? 'Tu les as faites' : 'Tu l’as faite'} ?`),
+        h('button', { class: 'btn primary block', onclick: () => close('done') }, 'Oui, tout valider'),
+        h('button', { class: 'btn block', onclick: () => close('keep') }, 'Non, compter comme non faites')));
+      if (!choice) return;
+      if (choice === 'done') w.items.forEach(i => i.done.forEach(s => (s.ok = true)));
+    }
+    await save();
+    toast('Séance modifiée');
+    navigate(`seance-vue/${w.id}`);
+  }
+
+  async function undoEdit() {
+    if (!(await confirmSheet('Annuler tes modifications et remettre la séance comme avant ?', { ok: 'Remettre comme avant', danger: true }))) return;
+    w = structuredClone(original);
+    await save();
+    navigate(`seance-vue/${w.id}`);
   }
 
   async function finish() {
@@ -251,7 +289,8 @@ export async function renderView(app, [id, justFinished]) {
   const showSubtitle = () => { subtitle.textContent = `${w.sessionName} · ${longDate(w.date)}${w.status === 'done' ? ' · ' + fmtDuration(workoutMinutes(w)) : ''}`; };
   showSubtitle();
   app.append(subtitle);
-  if (w.status === 'done') app.append(h('button', { class: 'btn small ghost', style: { marginBottom: '12px' }, onclick: async () => { if (await changeSessionType(w)) navigate(`seance-vue/${w.id}`); } }, '✎ Changer le nom de séance'));
+  if (w.status === 'done') app.append(h('button', { class: 'btn primary block', style: { marginTop: 0, marginBottom: '8px' }, onclick: () => navigate(`seance-modif/${w.id}`) }, '✎ Modifier la séance'),
+    h('button', { class: 'btn small ghost', style: { marginBottom: '12px' }, onclick: async () => { if (await changeSessionType(w)) navigate(`seance-vue/${w.id}`); } }, '✎ Changer le nom de séance'));
 
   // Séances voisines de la même séance type : passer de l'une à l'autre.
   const all = await repo.all('workouts');
@@ -307,6 +346,7 @@ export async function renderView(app, [id, justFinished]) {
         if (min == null) return;
         w.endedAt = w.startedAt + min * 60000;
         delete w.durationEstimated;
+        w.durationManual = true;
         await repo.put('workouts', w);
         showDone();
         toast('Durée enregistrée');
@@ -317,7 +357,7 @@ export async function renderView(app, [id, justFinished]) {
   }
   if (w.note) app.append(card({ label: 'Note' }, w.note));
 
-  app.append(h('button', { class: 'btn primary block', onclick: () => navigate('accueil') }, 'Retour à l\'accueil'),
+  app.append(h('button', { class: 'btn block', onclick: () => navigate('accueil') }, 'Retour à l\'accueil'),
     h('button', { class: 'btn danger block', onclick: async () => {
       if (!(await confirmSheet('Supprimer cette séance de l\'historique ?', { ok: 'Supprimer', danger: true }))) return;
       for (const c of cardio) await repo.del('cardio', c.id);

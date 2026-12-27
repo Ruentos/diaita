@@ -51,16 +51,40 @@ export function setsMinutes(w) {
   return (w.items || []).reduce((t, it) => t + (it.done || []).filter(s => s.ok).length * (0.75 + (it.restSec || 90) / 60), 0);
 }
 
+/** Séance saisie après coup (tout validé en quelques minutes) : on retient la durée estimée des séries. */
+function estimateDuration(w) {
+  const est = setsMinutes(w);
+  if (w.durationManual || !(w.durationEstimated || (w.endedAt - w.startedAt) / 60000 < est / 2)) return;
+  w.endedAt = w.startedAt + Math.round(est * 60000);
+  w.durationEstimated = true;
+}
+
+/** Séance terminée, prête à être corrigée : même forme qu'une séance en cours (cardio compris). null si introuvable. */
+export async function loadDone(id) {
+  const w = await repo.get('workouts', id);
+  if (w?.status !== 'done') return null;
+  const cardio = (await repo.byDateRange('cardio', w.date, w.date)).filter(c => c.workoutId === w.id);
+  return { ...w, cardio: cardio.map(c => ({ ...c, done: true })) };
+}
+
+/** Enregistre une séance terminée corrigée. Elle garde sa date et sa place dans l'historique. */
+export async function saveDone(w) {
+  const { cardio, ...done } = structuredClone(w);
+  estimateDuration(done);
+  const kept = cardio.filter(c => c.done);
+  const before = (await repo.get('workouts', w.id))?.cardioIds ?? [];
+  for (const id of before) if (!kept.some(c => c.id === id)) await repo.del('cardio', id);
+  for (const { done: _, ...c } of kept) await repo.put('cardio', { ...c, date: done.date, workoutId: done.id });
+  done.cardioIds = kept.map(c => c.id);
+  await repo.put('workouts', done);
+  return done;
+}
+
 /** Enregistre la séance terminée, ses blocs cardio faits, et renvoie records et suggestions. */
 export async function finishWorkout(w) {
   const history = await repo.all('workouts');
   const done = { ...structuredClone(w), status: 'done', endedAt: sessionEndAt(w) };
-  // Séance saisie après coup (tout validé en quelques minutes) : on retient la durée estimée des séries.
-  const est = setsMinutes(done);
-  if ((done.endedAt - done.startedAt) / 60000 < est / 2) {
-    done.endedAt = done.startedAt + Math.round(est * 60000);
-    done.durationEstimated = true;
-  }
+  estimateDuration(done);
   for (const c of done.cardio.filter(c => c.done)) {
     await repo.put('cardio', { id: c.id, date: done.date, workoutId: done.id, kind: c.kind, indoor: c.indoor,
       planned: c.planned, segments: c.segments, distanceKmOverride: c.distanceKmOverride, targetKm: c.targetKm, note: '' });

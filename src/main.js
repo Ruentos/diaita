@@ -21,6 +21,7 @@ const screens = {
   modele: { render: programs.renderTemplate },
   seance: session,
   'seance-vue': { render: session.renderView },
+  'seance-modif': { render: session.renderEdit },
   repas: meals,
   corps: body,
   accueil: home,
@@ -29,7 +30,7 @@ const screens = {
 
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
-const TAB_OF = { seance: 'seances', 'seance-vue': 'seances', programme: 'seances', modele: 'seances', reglages: 'accueil' };
+const TAB_OF = { seance: 'seances', 'seance-vue': 'seances', 'seance-modif': 'seances', programme: 'seances', modele: 'seances', reglages: 'accueil' };
 
 function renderTabs(path) {
   tabs.innerHTML = '';
